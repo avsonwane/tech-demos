@@ -1,0 +1,53 @@
+{
+  "revenue-by-region": {
+    "raw": {
+      "steps": [
+        "The only region column on t_ord_hdr is ship_reg, so join it to wh_reg.reg_cd.",
+        "Sum amt_x for header rows dated in Q3 2026.",
+        "flg_st is left unfiltered, so voids and drafts stay in the total."
+      ],
+      "sql": "SELECT w.reg_nm AS region, ROUND(SUM(o.amt_x), 2) AS revenue\nFROM t_ord_hdr o\nJOIN wh_reg w ON w.reg_cd = o.ship_reg\nWHERE o.dt_ord >= '2026-07-01' AND o.dt_ord < '2026-10-01'\nGROUP BY w.reg_nm\nORDER BY w.reg_nm"
+    },
+    "ontology": {
+      "steps": [
+        "Resolved revenue to the Order metric: sum amt_x where flg_st = 'P'. Voids and drafts are excluded. amt_ln is merchandise and is not revenue.",
+        "Resolved region to Customer Region: cust_mstr.reg_cd to geo_dim. ship_reg to wh_reg is the warehouse path and is not valid for this metric.",
+        "Last quarter is 2026-07-01 through 2026-09-30."
+      ]
+    }
+  },
+  "repeat-customers": {
+    "raw": {
+      "steps": [
+        "A repeat customer is anyone with two or more rows in t_ord_hdr.",
+        "Count every header, including voids and drafts.",
+        "Rank by that count."
+      ],
+      "sql": "SELECT c.nm AS customer, COUNT(*) AS orders\nFROM t_ord_hdr o\nJOIN cust_mstr c ON c.cid = o.cid\nGROUP BY c.nm\nHAVING COUNT(*) >= 2\nORDER BY orders DESC, customer"
+    },
+    "ontology": {
+      "steps": [
+        "Resolved repeat orders to posted headers only: flg_st = 'P'.",
+        "A customer repeats when that posted count is at least 2.",
+        "Rank by the posted count. Voids and drafts are not orders for this metric."
+      ]
+    }
+  },
+  "churned-customers": {
+    "raw": {
+      "steps": [
+        "No column is named churn. Treat a customer as gone when their latest t_ord_hdr.dt_ord is before 2026-09-01.",
+        "That uses every header row, so a recent void counts as activity.",
+        "flg_act is unused."
+      ],
+      "sql": "SELECT c.nm AS customer\nFROM cust_mstr c\nLEFT JOIN t_ord_hdr o ON o.cid = c.cid\nGROUP BY c.cid, c.nm\nHAVING MAX(o.dt_ord) IS NULL OR MAX(o.dt_ord) < '2026-09-01'\nORDER BY customer"
+    },
+    "ontology": {
+      "steps": [
+        "Resolved churned customer to cust_mstr.flg_act = 0.",
+        "Recency is not the definition. A recent void does not make a churned customer active.",
+        "An old last order does not churn a customer whose flag is still 1."
+      ]
+    }
+  }
+}

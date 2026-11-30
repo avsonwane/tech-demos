@@ -1,0 +1,2 @@
+auto-ontology-server @ git+https://github.com/NVIDIA/auto-ontology.git@v1.3.0
+pytest>=8.3.0
