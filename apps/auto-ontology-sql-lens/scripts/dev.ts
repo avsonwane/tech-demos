@@ -1,6 +1,24 @@
 import { spawn, type ChildProcess } from "node:child_process"
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+
+function loadEnv(file: string): void {
+  if (!existsSync(file)) return
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith("#") || !trimmed.includes("=")) continue
+    const index = trimmed.indexOf("=")
+    const key = trimmed.slice(0, index).trim()
+    let value = trimmed.slice(index + 1).trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    if (key && process.env[key] === undefined) process.env[key] = value
+  }
+}
 
 const appRoot = join(import.meta.dirname, "..")
 const sidecar = join(appRoot, "sidecar")
@@ -41,11 +59,17 @@ async function ensurePython(): Promise<void> {
 }
 
 await ensurePython()
+loadEnv(join(appRoot, ".env"))
 
-if (!process.env.ANTHROPIC_API_KEY) {
-  console.log("ANTHROPIC_API_KEY is not set. The page will run in sample mode.")
-} else {
-  console.log("ANTHROPIC_API_KEY is set. Live answers are enabled. The key is not printed.")
+function present(name: string): string {
+  return process.env[name] ? `${name} is set.` : `${name} is not set.`
+}
+console.log(present("ANTHROPIC_API_KEY"))
+console.log(present("GEMINI_API_KEY"))
+console.log(present("SOURCE_DATABASE_URL"))
+console.log(present("ONTOLOGY_STORE_URL"))
+if (!process.env.SOURCE_DATABASE_URL || !process.env.ONTOLOGY_STORE_URL) {
+  console.log("Without both database URLs the page stays on the bundled SQLite sample.")
 }
 
 const children: ChildProcess[] = []

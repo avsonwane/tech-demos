@@ -15,13 +15,13 @@ from sqlglot import exp
 from shop import sqlite_url
 
 
-def guard_select(sql: str) -> str | None:
+def guard_select(sql: str, dialect: str = "sqlite") -> str | None:
     """Reject anything that is not a single read-only query. Returns an error string."""
     text = (sql or "").strip()
     if not text:
         return "No SQL."
     try:
-        trees = sqlglot.parse(text, read="sqlite")
+        trees = sqlglot.parse(text, read=dialect)
     except sqlglot.errors.SqlglotError as exc:
         return f"SQL could not be parsed: {exc}"
     if len(trees) != 1 or trees[0] is None:
@@ -46,16 +46,19 @@ def _plain(value: Any) -> Any:
     return value
 
 
-def execute_select(path: Path, sql: str) -> dict[str, Any]:
-    """Execute one SELECT. ``error`` is set when the statement is rejected or fails."""
-    rejected = guard_select(sql)
+def execute_on(url: str, sql: str, dialect: str = "sqlite") -> dict[str, Any]:
+    """Execute one SELECT through Auto Ontology's connector for *url*."""
+    rejected = guard_select(sql, dialect)
     if rejected:
         return {"columns": [], "rows": [], "error": rejected}
     from auto_ontology.connectors.registry import create_connector
 
-    database = create_connector(sqlite_url(path))
+    database = create_connector(url)
     try:
-        frame = database.execute(sql)
+        if getattr(database, "supports_read_only", False):
+            frame = database.execute(sql, read_only=True)
+        else:
+            frame = database.execute(sql)
     except Exception as exc:
         return {"columns": [], "rows": [], "error": f"{type(exc).__name__}: {exc}"}
     finally:
@@ -63,6 +66,11 @@ def execute_select(path: Path, sql: str) -> dict[str, Any]:
     columns = [str(column) for column in frame.columns]
     rows = [[_plain(cell) for cell in row] for row in frame.itertuples(index=False, name=None)]
     return {"columns": columns, "rows": rows, "error": None}
+
+
+def execute_select(path: Path, sql: str) -> dict[str, Any]:
+    """Execute one SELECT on the bundled SQLite database."""
+    return execute_on(sqlite_url(path), sql, "sqlite")
 
 
 def _norm_cell(value: Any) -> Any:

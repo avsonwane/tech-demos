@@ -28,4 +28,5 @@ sidecar/data
 sidecar/**/__pycache__
 sidecar/.pytest_cache
 **/.env
+!.env.example
 *.sqlite

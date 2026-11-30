@@ -70,3 +70,7 @@ apps/auto-ontology-sql-lens/
 ## Pull request base
 
 `main`.
+
+## Live follow-up
+
+The owner runs this against their own Postgres HRMS, with `ANTHROPIC_API_KEY` and `GEMINI_API_KEY`. `SOURCE_DATABASE_URL` is opened read-only. `ONTOLOGY_STORE_URL` is a separate pgvector database; `docker compose up -d` can start it. Vendored Alembic migrations from Auto Ontology v1.3.0 create the store. Build ontology calls `ingest_catalog` and `run_semantic_compilation`. Gemini embeddings go through a local bridge because the library sends NVIDIA `extra_body` fields and does not set `dimensions`, while the store is `vector(2048)`. Unknown schemas are not graded. Skip sample row values uses the library's profiling limit and `PREVENT_SEMANTIC_FK_DB_QUERIES`.

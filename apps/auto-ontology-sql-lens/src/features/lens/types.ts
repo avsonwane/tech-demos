@@ -20,6 +20,14 @@ export type AskResponse = {
   ontology: Lane
 }
 
+export type BuildStatus = {
+  state: "idle" | "running" | "done" | "error"
+  stage: string
+  stages: string[]
+  error: string | null
+  omit_sample_values: boolean
+}
+
 export type Health = {
   mode: "sample" | "live"
   library: string
@@ -27,6 +35,12 @@ export type Health = {
   last_quarter: string
   calendar_note: string
   detail: string
+  engine?: "sqlite" | "postgres"
+  graded?: boolean
+  models?: "none" | "mock" | "live" | "missing-keys"
+  omit_sample_values?: boolean
+  privacy?: string | null
+  build?: BuildStatus
 }
 
 export type Preset = {
@@ -60,7 +74,7 @@ export type OntologyMetric = {
 }
 
 export type OntologyView = {
-  source: "recorded" | "compiled"
+  source: "recorded" | "compiled" | "pending"
   detail: string
   library: string
   joins_from: string
@@ -74,4 +88,5 @@ export type SchemaView = {
   ddl: string
   tables: string[]
   as_of: string
+  engine?: "sqlite" | "postgres"
 }

@@ -4,7 +4,17 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
-import { askPreset, askQuestion, fetchHealth, fetchOntology, fetchPresets, fetchSchema } from "./api"
+import {
+  askPreset,
+  askQuestion,
+  fetchBuild,
+  fetchHealth,
+  fetchOntology,
+  fetchPresets,
+  fetchSchema,
+  savePrivacy,
+  startBuild,
+} from "./api"
 import { formatCell, verdictWord } from "./format"
 import type { AskResponse, Health, Lane, OntologyView, Preset, SchemaView } from "./types"
 
@@ -19,18 +29,26 @@ export function LensApp() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showDdl, setShowDdl] = useState(false)
+  const [omitSamples, setOmitSamples] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([fetchHealth(), fetchSchema(), fetchPresets(), fetchOntology(), askPreset("revenue-by-region")])
-      .then(([nextHealth, nextSchema, nextPresets, nextOntology, nextAnswer]) => {
+    Promise.all([fetchHealth(), fetchSchema(), fetchPresets(), fetchOntology()])
+      .then(async ([nextHealth, nextSchema, nextPresets, nextOntology]) => {
         if (cancelled) return
         setHealth(nextHealth)
         setSchema(nextSchema)
         setPresets(nextPresets.presets)
         setOntology(nextOntology)
-        setAnswer(nextAnswer)
-        setDraft(nextAnswer.question)
+        setOmitSamples(Boolean(nextHealth.omit_sample_values))
+        if (nextHealth.mode === "sample") {
+          const nextAnswer = await askPreset("revenue-by-region")
+          if (cancelled) return
+          setAnswer(nextAnswer)
+          setDraft(nextAnswer.question)
+        } else if (nextPresets.presets[0]) {
+          setDraft(nextPresets.presets[0].question)
+        }
       })
       .catch((reason: unknown) => {
         if (!cancelled) setError(reason instanceof Error ? reason.message : "The sidecar is not reachable.")
@@ -39,6 +57,34 @@ export function LensApp() {
       cancelled = true
     }
   }, [])
+
+  useEffect(() => {
+    if (health?.build?.state !== "running") return
+    const timer = window.setInterval(() => {
+      fetchBuild()
+        .then(async (next) => {
+          setHealth((current) => (current ? { ...current, build: next } : current))
+          if (next.state !== "running") {
+            setOntology(await fetchOntology())
+          }
+        })
+        .catch(() => undefined)
+    }, 800)
+    return () => window.clearInterval(timer)
+  }, [health?.build?.state])
+
+  async function buildOntology() {
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await startBuild(omitSamples)
+      setHealth((current) => (current ? { ...current, build: next, omit_sample_values: omitSamples } : current))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The build did not start.")
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function runPreset(id: string) {
     const preset = presets.find((item) => item.id === id)
@@ -80,14 +126,16 @@ export function LensApp() {
             </p>
             <h1 className="font-heading text-4xl leading-tight">SQL Lens</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              The same question, two ways. One lane sees only the cryptic schema. The other consults the
-              semantic graph Auto Ontology builds — terms, valid joins, reusable metrics, and synonyms — then
-              both statements run on the sample database.
+              {health?.mode === "live"
+                ? "One lane sees only the schema. The other consults the ontology you build from this database. A live database has no known answer, so these lanes are not marked correct or incorrect."
+                : "The same question, two ways. One lane sees only the cryptic schema. The other consults the semantic graph — terms, valid joins, reusable metrics, and synonyms — then both statements run on the sample database."}
             </p>
           </div>
           {health ? (
             <div className="text-right">
-              <Badge data-testid="mode-badge">{health.mode === "sample" ? "Sample mode" : "Live mode"}</Badge>
+              <Badge data-testid="mode-badge">
+                {health.mode === "sample" ? "Sample mode" : health.models === "mock" ? "Live mode, mock models" : "Live mode"}
+              </Badge>
               <p className="mt-2 max-w-sm text-xs text-muted-foreground">{health.detail}</p>
             </div>
           ) : null}
@@ -95,6 +143,58 @@ export function LensApp() {
       </header>
 
       <main className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-6">
+        {health?.privacy ? (
+          <p className="border border-border p-3 text-sm" data-testid="privacy-note">
+            {health.privacy}
+          </p>
+        ) : null}
+        {health?.mode === "live" ? (
+          <section className="flex flex-col gap-3 border border-border p-4" data-testid="build-panel">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-heading text-xl">Build ontology</h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Runs Auto Ontology ingest and run_semantic_compilation against the read-only source.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="normal-case tracking-normal"
+                data-testid="build-ontology"
+                disabled={busy || health.build?.state === "running"}
+                onClick={() => void buildOntology()}
+              >
+                {health.build?.state === "running" ? "Building" : "Build ontology"}
+              </Button>
+            </div>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                data-testid="skip-samples"
+                checked={omitSamples}
+                onChange={(event) => {
+                  const next = event.target.checked
+                  setOmitSamples(next)
+                  void savePrivacy(next)
+                }}
+              />
+              <span>
+                Skip sample row values. Auto Ontology will not profile column values or probe them while
+                inferring joins. Question results are still sent to the model.
+              </span>
+            </label>
+            {health.build && health.build.stages.length ? (
+              <ol className="list-decimal space-y-1 pl-4 text-sm" data-testid="build-progress">
+                {health.build.stages.map((stage) => (
+                  <li key={stage}>{stage}</li>
+                ))}
+              </ol>
+            ) : null}
+            {health.build?.error ? <p className="text-sm text-destructive">{health.build.error}</p> : null}
+          </section>
+        ) : null}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
         <section className="flex flex-col gap-3">
@@ -127,7 +227,8 @@ export function LensApp() {
           </div>
           {schema ? (
             <p className="text-xs text-muted-foreground">
-              Tables {schema.tables.join(", ")}. Columns include amt_x, flg_st, flg_act, ship_reg.
+              Tables {schema.tables.join(", ")}
+              {schema.engine === "sqlite" ? ". Columns include amt_x, flg_st, flg_act, ship_reg." : "."}
               <button
                 type="button"
                 className="ml-2 underline underline-offset-2"
@@ -143,8 +244,18 @@ export function LensApp() {
         </section>
 
         <section className="grid gap-4 lg:grid-cols-2" data-testid="comparison">
-          <LaneCard title="Raw schema" lane={answer?.raw ?? null} testId="lane-raw" />
-          <LaneCard title="Auto Ontology" lane={answer?.ontology ?? null} testId="lane-ontology" />
+          <LaneCard
+            title="Raw schema"
+            lane={answer?.raw ?? null}
+            testId="lane-raw"
+            empty={health?.mode === "live" ? "Ask a question to run both lanes." : "Loading the recorded comparison."}
+          />
+          <LaneCard
+            title="Auto Ontology"
+            lane={answer?.ontology ?? null}
+            testId="lane-ontology"
+            empty={health?.mode === "live" ? "Ask a question to run both lanes." : "Loading the recorded comparison."}
+          />
         </section>
 
         {ontology ? <OntologyPanel view={ontology} /> : null}
@@ -153,13 +264,23 @@ export function LensApp() {
   )
 }
 
-function LaneCard({ title, lane, testId }: { title: string; lane: Lane | null; testId: string }) {
+function LaneCard({
+  title,
+  lane,
+  testId,
+  empty,
+}: {
+  title: string
+  lane: Lane | null
+  testId: string
+  empty: string
+}) {
   return (
     <Card size="sm" data-testid={testId}>
       <CardHeader>
         <div className="flex items-start justify-between gap-3">
           <CardTitle>{title}</CardTitle>
-          {lane ? <Verdict marker={lane.marker} /> : null}
+          {lane && lane.marker !== "ungraded" ? <Verdict marker={lane.marker} /> : null}
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -187,7 +308,9 @@ function LaneCard({ title, lane, testId }: { title: string; lane: Lane | null; t
             </div>
           </>
         ) : (
-          <p className="text-sm text-muted-foreground">Loading the recorded comparison.</p>
+          <p className="text-sm text-muted-foreground">
+            {empty}
+          </p>
         )}
       </CardContent>
     </Card>
@@ -249,6 +372,7 @@ function OntologyPanel({ view }: { view: OntologyView }) {
             <CardTitle>Terms</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            {view.terms.length ? null : <p className="text-sm text-muted-foreground">No terms yet.</p>}
             {view.terms.map((term) => (
               <div key={term.name}>
                 <p className="text-sm font-semibold">
@@ -270,6 +394,7 @@ function OntologyPanel({ view }: { view: OntologyView }) {
             <CardTitle>Joins</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
+            {view.joins.length ? null : <p className="text-sm text-muted-foreground">No joins yet.</p>}
             {view.joins.map((join) => (
               <div key={`${join.from_table}.${join.from_column}`}>
                 <p className="font-mono text-xs">
@@ -290,6 +415,7 @@ function OntologyPanel({ view }: { view: OntologyView }) {
             <CardTitle>Metrics</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            {view.metrics.length ? null : <p className="text-sm text-muted-foreground">No metrics yet.</p>}
             {view.metrics.map((metric) => (
               <div key={metric.name}>
                 <p className="text-sm font-semibold">{metric.name}</p>
@@ -304,6 +430,7 @@ function OntologyPanel({ view }: { view: OntologyView }) {
             <CardTitle>Synonyms</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
+            {view.synonyms.length ? null : <p className="text-sm text-muted-foreground">No synonyms yet.</p>}
             {view.synonyms.map((item) => (
               <p key={item.term} className="text-sm">
                 <span className="font-semibold">{item.term}</span>

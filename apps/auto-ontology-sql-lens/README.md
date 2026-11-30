@@ -7,7 +7,7 @@ This page asks one question of a small SQLite shop whose names are cryptic (`t_o
 1. **Raw schema.** The model sees only the DDL.
 2. **Auto Ontology.** The model is grounded in the semantic graph.
 
-Each lane shows the SQL, the step trail, the rows from running that SQL on the sample database, and a correct or incorrect mark against a known answer for the presets.
+Each lane shows the SQL, the step trail, and the rows from running that SQL. The bundled sample marks presets correct or incorrect. A Postgres database you point at has no known answer, so those lanes are not marked.
 
 ## Sources
 
@@ -22,6 +22,8 @@ The sidecar installs the real `auto-ontology-server` package. Joins come from `S
 
 Requires [Bun](https://bun.sh), [uv](https://docs.astral.sh/uv/), Python 3.12, and a C compiler. The first install builds `twofish` (pulled in by `pyjks`), which needs Python headers (`python3-dev` on Debian/Ubuntu).
 
+With nothing configured, the bundled SQLite shop is enough:
+
 ```bash
 cd apps/auto-ontology-sql-lens
 bun install
@@ -30,24 +32,32 @@ bun run dev
 
 Open http://127.0.0.1:5177/
 
+### Live mode, one command after `.env`
+
+```bash
+cp .env.example .env
+# fill in SOURCE_DATABASE_URL, ONTOLOGY_STORE_URL, ANTHROPIC_API_KEY, GEMINI_API_KEY
+docker compose up -d   # only if you want the bundled pgvector store on port 5433
+bun install && bun run dev
+```
+
+`bun run dev` loads `.env` without printing it, migrates the ontology store, and serves the page. Click **Build ontology**. The source connection is opened with `default_transaction_read_only=on`.
+
 - Vite: port **5177**
 - API: port **8013**
-- Optional bridge that strips an `openai/` model prefix and forwards chat completions to Anthropic, started only for a live ontology answer: port **8014**
+- Local model bridge: port **8014**. Chat goes to Anthropic (`claude-sonnet-4-5`, override with `ANTHROPIC_MODEL`). Embeddings go to Gemini (`gemini-embedding-001`) at `https://generativelanguage.googleapis.com/v1beta/openai/embeddings`, with NVIDIA-only fields removed and `dimensions` set to 2048 so the vectors fit Auto Ontology's store. Rerank stays on this machine.
 
 `bun run dev` creates `sidecar/.venv` on first run and installs Auto Ontology 1.3.0 from Git.
 
 ## Sample mode and live mode
 
-If `ANTHROPIC_API_KEY` is unset, the page runs in **sample mode**. The three presets play a recorded comparison. The SQL is still executed on the sample database and graded. Joins are still read through the SQLite connector. Terms, metrics, and synonyms are a recorded semantic layer, labeled on the page, because compiling the graph needs Postgres with pgvector, the upstream Alembic migrations (they are not in the wheel), and an embedding model. Anthropic does not host embeddings.
+If `SOURCE_DATABASE_URL` and `ONTOLOGY_STORE_URL` are unset, the page runs in **sample mode**. The three presets play a recorded comparison. The SQL is still executed on the sample database and graded. Joins are still read through the SQLite connector. Terms, metrics, and synonyms are a recorded semantic layer, labeled on the page.
 
-Set `ANTHROPIC_API_KEY` to call Claude for the raw lane. The default model is `claude-sonnet-4-5` (`ANTHROPIC_MODEL` overrides it). The key is never printed, logged, or written to a file. The ontology lane calls Auto Ontology’s agent only when that compiled store is reachable. `LENS_FORCE_SAMPLE=1` keeps the recorded run even if a key is present.
+Live mode is a Postgres source plus the ontology store. Preset questions are still offered as text, and they are not marked correct or incorrect, because an unknown schema has no known answer. The marker stays on the bundled SQLite sample. **Build ontology** runs `ingest_catalog` and `run_semantic_compilation`. The panel then shows the terms, joins, metrics, and synonyms that compilation wrote.
 
-To compile for real, point `POSTGRES_*` at a migrated Auto Ontology database, set `CONNECTION_STRINGS` to the SQLite URL, set `EMBED_*` to an OpenAI-compatible embedding endpoint, then:
+**Privacy.** In live mode the page says so: schema, sample row values, and query results are sent to Anthropic and Google. **Skip sample row values** sets Auto Ontology's profiling sample limit to 0 and `PREVENT_SEMANTIC_FK_DB_QUERIES`, so column values are not stored or put in a prompt. Results of a question you ask are still sent, because the agent needs them to answer. The app never prints, logs, or commits keys or `.env`.
 
-```bash
-cd sidecar
-.venv/bin/python compile_graph.py
-```
+Alembic migrations from Auto Ontology v1.3.0 are vendored at `sidecar/vendor/alembic` (they are not in the wheel). `LENS_FORCE_SAMPLE=1` keeps the recorded run even when `.env` is filled in. `LENS_MOCK_MODELS=1` runs the same pipeline against a local mock, for tests.
 
 ## Tests
 

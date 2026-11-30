@@ -1,4 +1,4 @@
-import type { AskResponse, Health, OntologyView, Preset, SchemaView } from "./types"
+import type { AskResponse, BuildStatus, Health, OntologyView, Preset, SchemaView } from "./types"
 
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -38,4 +38,24 @@ export function askQuestion(question: string): Promise<AskResponse> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ question }),
   }).then((response) => readJson<AskResponse>(response))
+}
+
+export function fetchBuild(): Promise<BuildStatus> {
+  return fetch("/api/ontology/build").then((response) => readJson<BuildStatus>(response))
+}
+
+export function startBuild(omitSampleValues: boolean): Promise<BuildStatus> {
+  return fetch("/api/ontology/build", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ omit_sample_values: omitSampleValues }),
+  }).then((response) => readJson<BuildStatus>(response))
+}
+
+export function savePrivacy(omitSampleValues: boolean): Promise<{ omit_sample_values: boolean }> {
+  return fetch("/api/privacy", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ omit_sample_values: omitSampleValues }),
+  }).then((response) => readJson(response))
 }

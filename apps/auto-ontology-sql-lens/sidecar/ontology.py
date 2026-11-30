@@ -47,28 +47,71 @@ def _recorded() -> dict[str, Any]:
     return json.loads(FIXTURE.read_text())
 
 
+def connector_joins(url: str) -> tuple[list[dict[str, str]], str]:
+    """Foreign keys as the connector for *url* reports them, plus the method name."""
+    from auto_ontology.connectors.registry import create_connector
+
+    database = create_connector(url)
+    try:
+        frame = database.get_fks()
+        origin = f"{type(database).__module__}.{type(database).__name__}.get_fks"
+    finally:
+        database.close()
+    joins: list[dict[str, str]] = []
+    for row in frame.itertuples(index=False):
+        joins.append(
+            {
+                "from_table": str(row.table_name),
+                "from_column": str(row.column_name),
+                "to_table": str(row.referenced_table),
+                "to_column": str(row.referenced_column),
+            }
+        )
+    joins.sort(key=lambda item: (item["from_table"], item["from_column"], item["to_table"]))
+    return joins, origin
+
+
 def _compiled_layer() -> dict[str, Any] | None:
     """Terms, synonyms, and SQL metrics from a compiled Auto Ontology store."""
     if not os.environ.get("POSTGRES_USER"):
         return None
     try:
         from auto_ontology.dal.sql_attributes import list_sql_attributes
-        from auto_ontology.dal.terms import fetch_all_terms, semantic_layer_calculated
+        from auto_ontology.dal.terms import (
+            fetch_all_terms,
+            fetch_all_terms_and_attributes,
+            semantic_layer_calculated,
+        )
     except Exception:
         return None
     try:
         if not semantic_layer_calculated():
             return None
+        _terms, attributes = fetch_all_terms_and_attributes()
+        grouped: dict[str, dict[str, Any]] = {}
+        for attr in attributes:
+            term_name = str(attr.get("term_name") or "")
+            bucket = grouped.setdefault(term_name, {"table": str(attr.get("table_name") or ""), "columns": []})
+            bucket["columns"].append(
+                {
+                    "column": str(attr.get("source_column") or attr.get("column_name") or ""),
+                    "label": str(attr.get("name") or ""),
+                }
+            )
         terms = []
         for row in fetch_all_terms():
-            synonyms = [item for item in (row.get("synonyms") or []) if item]
+            name = str(row.get("name") or "")
+            extra = grouped.get(name, {"table": "", "columns": []})
+            raw_synonyms = row.get("synonyms") or []
+            if isinstance(raw_synonyms, str):
+                raw_synonyms = [raw_synonyms]
             terms.append(
                 {
-                    "name": row.get("name") or "",
-                    "table": "",
+                    "name": name,
+                    "table": extra["table"],
                     "description": row.get("description") or "",
-                    "synonyms": synonyms,
-                    "columns": [],
+                    "synonyms": [item for item in raw_synonyms if item],
+                    "columns": extra["columns"],
                 }
             )
         metrics = []
@@ -87,23 +130,31 @@ def _compiled_layer() -> dict[str, Any] | None:
     return {"terms": terms, "metrics": metrics}
 
 
-def ontology_view(path: Path) -> dict[str, Any]:
-    notes = _recorded()["join_notes"]
-    joins = []
-    for edge in library_joins(path):
+def _assemble(joins: list[dict[str, str]], joins_from: str, recorded_notes: bool) -> dict[str, Any]:
+    notes = _recorded()["join_notes"] if recorded_notes else {}
+    annotated = []
+    for edge in joins:
         note = notes.get(
             _join_key(edge["from_table"], edge["from_column"], edge["to_table"], edge["to_column"]),
             {},
         )
-        joins.append({**edge, "note": note.get("note", ""), "valid_for": note.get("valid_for", "")})
-
+        annotated.append(
+            {
+                **edge,
+                "note": note.get("note") or ("Declared foreign key." if not recorded_notes else ""),
+                "valid_for": note.get("valid_for", ""),
+            }
+        )
     compiled = _compiled_layer()
-    if compiled is not None:
+    if compiled is not None and not recorded_notes:
         terms = compiled["terms"]
         metrics = compiled["metrics"]
         source = "compiled"
-        detail = "Terms and metrics were read from the compiled Auto Ontology store."
-    else:
+        detail = (
+            "Terms, metrics, and synonyms were read from the store "
+            "run_semantic_compilation wrote. Joins were read from the source connector."
+        )
+    elif recorded_notes:
         terms = _recorded()["terms"]
         metrics = _recorded()["metrics"]
         source = "recorded"
@@ -112,14 +163,28 @@ def ontology_view(path: Path) -> dict[str, Any]:
             "Terms, metrics, and synonyms are a recorded semantic layer because "
             "the graph has not been compiled in this process."
         )
+    else:
+        terms = []
+        metrics = []
+        source = "pending"
+        detail = "The source joins are live. Terms, metrics, and synonyms appear after Build ontology."
     synonyms = [{"term": term["name"], "aliases": list(term.get("synonyms") or [])} for term in terms]
     return {
         "source": source,
         "detail": detail,
         "library": LIBRARY,
-        "joins_from": "auto_ontology.connectors.sqlite.SQLiteDatabase.get_fks",
+        "joins_from": joins_from,
         "terms": terms,
-        "joins": joins,
+        "joins": annotated,
         "metrics": metrics,
         "synonyms": synonyms,
     }
+
+
+def ontology_view(path: Path) -> dict[str, Any]:
+    from source_db import postgres_configured, read_only_source_url
+
+    if postgres_configured() and os.environ.get("LENS_FORCE_SAMPLE") != "1":
+        joins, origin = connector_joins(read_only_source_url())
+        return _assemble(joins, origin, recorded_notes=False)
+    return _assemble(library_joins(path), "auto_ontology.connectors.sqlite.SQLiteDatabase.get_fks", recorded_notes=True)

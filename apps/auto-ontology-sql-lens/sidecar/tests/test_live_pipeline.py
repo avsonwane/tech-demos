@@ -1,0 +1,123 @@
+"""Full ingest + run_semantic_compilation against local Postgres.
+
+Skipped unless LENS_LIVE_TEST=1. Model calls hit the in-process mock, not
+Anthropic or Google. No API key is required or printed.
+"""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+
+pytestmark = pytest.mark.skipif(os.environ.get("LENS_LIVE_TEST") != "1", reason="LENS_LIVE_TEST is not set")
+
+SOURCE = "postgresql://postgres@127.0.0.1:5432/lens_source"
+STORE = "postgresql://postgres@127.0.0.1:5432/lens_store"
+
+
+def _reset_databases() -> None:
+    import psycopg
+
+    admin = psycopg.connect("postgresql://postgres@127.0.0.1:5432/postgres", autocommit=True)
+    admin.execute(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+        "WHERE datname IN ('lens_source', 'lens_store') AND pid <> pg_backend_pid()"
+    )
+    admin.execute("DROP DATABASE IF EXISTS lens_source")
+    admin.execute("DROP DATABASE IF EXISTS lens_store")
+    admin.execute("CREATE DATABASE lens_source")
+    admin.execute("CREATE DATABASE lens_store")
+    admin.close()
+
+
+def test_read_only_source_refuses_a_write():
+    from pgurl import with_read_only
+    from source_db import load_synthetic_postgres
+
+    _reset_databases()
+    load_synthetic_postgres(SOURCE)
+    import psycopg
+
+    with psycopg.connect(with_read_only(SOURCE)) as connection:
+        with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
+            connection.execute("INSERT INTO geo_dim (reg_cd, reg_nm) VALUES ('X', 'Nope')")
+
+
+def test_compilation_writes_terms_from_the_library():
+    os.environ["LENS_MOCK_MODELS"] = "1"
+    os.environ["LENS_FORCE_SAMPLE"] = "0"
+    os.environ["SOURCE_DATABASE_URL"] = SOURCE
+    os.environ["ONTOLOGY_STORE_URL"] = STORE
+    os.environ.pop("ANTHROPIC_API_KEY", None)
+    os.environ.pop("GEMINI_API_KEY", None)
+    try:
+        from model_bridge import STATS
+        from source_db import load_synthetic_postgres
+
+        _reset_databases()
+        load_synthetic_postgres(SOURCE)
+        before_forwarded = STATS.forwarded
+        from build_job import run_blocking
+
+        run_blocking(omit_sample_values=False)
+        from pgurl import apply_store_env
+
+        apply_store_env(STORE)
+        from auto_ontology.dal.terms import fetch_all_terms, semantic_layer_calculated
+
+        assert semantic_layer_calculated()
+        names = {row["name"] for row in fetch_all_terms()}
+        assert "Customer Master" in names
+        assert "Order Header" in names
+        assert STATS.embed > 0
+        assert STATS.chat > 0
+        assert STATS.forwarded == before_forwarded
+        seen = STATS.embed_inputs + STATS.chat_inputs
+        assert any("Ada" in text for text in seen)
+    finally:
+        _restore()
+
+
+def test_skip_samples_keeps_row_values_off_the_mock():
+    os.environ["LENS_MOCK_MODELS"] = "1"
+    os.environ["LENS_FORCE_SAMPLE"] = "0"
+    os.environ["SOURCE_DATABASE_URL"] = SOURCE
+    os.environ["ONTOLOGY_STORE_URL"] = STORE
+    os.environ.pop("ANTHROPIC_API_KEY", None)
+    os.environ.pop("GEMINI_API_KEY", None)
+    try:
+        from model_bridge import STATS
+        from source_db import load_synthetic_postgres
+
+        _reset_databases()
+        load_synthetic_postgres(SOURCE)
+        STATS.embed_inputs.clear()
+        STATS.chat_inputs.clear()
+        from build_job import run_blocking
+
+        run_blocking(omit_sample_values=True)
+        seen = "\n".join(STATS.embed_inputs + STATS.chat_inputs)
+        assert "Ada" not in seen
+        assert "Fay" not in seen
+        from pgurl import apply_store_env
+
+        apply_store_env(STORE)
+        from auto_ontology.dal.terms import semantic_layer_calculated
+
+        assert semantic_layer_calculated()
+    finally:
+        _restore()
+
+
+def _restore() -> None:
+    os.environ["LENS_FORCE_SAMPLE"] = "1"
+    os.environ.pop("SOURCE_DATABASE_URL", None)
+    os.environ.pop("ONTOLOGY_STORE_URL", None)
+    os.environ.pop("POSTGRES_USER", None)
+    os.environ.pop("POSTGRES_PASSWORD", None)
+    os.environ.pop("POSTGRES_HOST", None)
+    os.environ.pop("POSTGRES_PORT", None)
+    os.environ.pop("POSTGRES_DATABASE", None)
+    os.environ.pop("CONNECTION_STRINGS", None)
+    os.environ["LENS_MOCK_MODELS"] = "0"

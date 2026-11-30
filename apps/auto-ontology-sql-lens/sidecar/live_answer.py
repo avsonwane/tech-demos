@@ -1,35 +1,28 @@
 """Live answers. The raw lane calls Claude. The ontology lane calls Auto Ontology.
 
-Neither function logs the API key. Tests do not import the network path.
+Neither function logs an API key. With ``LENS_MOCK_MODELS=1`` both lanes talk
+to the local bridge instead of Anthropic.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from gold import CALENDAR_NOTE, GOLD_SQL
-from grade import grade
-from shop import schema_ddl
+from grade import execute_on, grade
+from model_bridge import bridge_base, chat_model, configure_library, ensure_bridge, mock_models
+from sample_policy import blank_retrieval_samples
+from shop import sqlite_url
 
 DEFAULT_MODEL = "claude-sonnet-4-5"
-PROXY_PORT = 8014
-_proxy_lock = threading.Lock()
-_proxy_started = False
 
 
 def anthropic_configured() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
-
-
-def _model() -> str:
-    return os.environ.get("ANTHROPIC_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
 
 
 def _extract_json(text: str) -> dict[str, Any]:
@@ -48,9 +41,9 @@ def _extract_json(text: str) -> dict[str, Any]:
     return parsed
 
 
-def raw_prompt(question: str, ddl: str) -> str:
+def raw_prompt(question: str, ddl: str, dialect: str) -> str:
     return (
-        "Write one SQLite SELECT that answers the question. "
+        f"Write one {dialect} SELECT that answers the question. "
         "You may use only the schema below. Do not assume business meanings that are not in the names.\n\n"
         f"{CALENDAR_NOTE}\n\n"
         f"Schema:\n{ddl}\n\n"
@@ -59,31 +52,34 @@ def raw_prompt(question: str, ddl: str) -> str:
     )
 
 
-def call_claude(question: str, ddl: str) -> dict[str, Any]:
+def call_claude(question: str, ddl: str, dialect: str) -> dict[str, Any]:
+    mock = mock_models()
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    if not key:
+    if not mock and not key:
         raise RuntimeError("ANTHROPIC_API_KEY is not set")
     payload = {
-        "model": _model(),
+        "model": chat_model() or DEFAULT_MODEL,
         "max_tokens": 2000,
-        "system": "You translate a question into one SQLite SELECT. Reply with JSON only.",
-        "messages": [{"role": "user", "content": raw_prompt(question, ddl)}],
+        "system": f"You translate a question into one {dialect} SELECT. Reply with JSON only.",
+        "messages": [{"role": "user", "content": raw_prompt(question, ddl, dialect)}],
     }
-    request = Request(
-        "https://api.anthropic.com/v1/messages",
-        data=json.dumps(payload).encode(),
-        headers={
+    if mock:
+        ensure_bridge()
+        url = f"{bridge_base()}/messages"
+        headers = {"content-type": "application/json"}
+    else:
+        url = "https://api.anthropic.com/v1/messages"
+        headers = {
             "content-type": "application/json",
             "x-api-key": key,
             "anthropic-version": os.environ.get("ANTHROPIC_VERSION", "2023-06-01"),
-        },
-        method="POST",
-    )
+        }
+    request = Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
     try:
         with urlopen(request, timeout=90) as response:
             body = json.loads(response.read().decode())
     except HTTPError as exc:
-        detail = exc.read().decode(errors="replace")[:500]
+        detail = _redact(exc.read().decode(errors="replace")[:500])
         raise RuntimeError(f"Claude request failed ({exc.code}). {detail}") from exc
     parts = [block.get("text", "") for block in body.get("content", []) if block.get("type") == "text"]
     parsed = _extract_json("\n".join(parts))
@@ -93,122 +89,49 @@ def call_claude(question: str, ddl: str) -> dict[str, Any]:
     return {"sql": str(parsed.get("sql") or ""), "steps": [str(step) for step in steps]}
 
 
-def live_raw(path: Path, question: str, preset_id: str | None) -> dict[str, Any]:
+def live_raw(
+    question: str,
+    ddl: str,
+    *,
+    url: str,
+    dialect: str,
+    preset_id: str | None,
+    grade_it: bool,
+) -> dict[str, Any]:
     try:
-        drafted = call_claude(question, schema_ddl(path))
+        drafted = call_claude(question, ddl, dialect)
     except Exception as exc:
-        return _failed(str(exc))
-    if preset_id and preset_id in GOLD_SQL:
-        graded = grade(path, drafted["sql"], GOLD_SQL[preset_id])
-        marker = graded["marker"]
-        correct = graded["correct"]
-        note = "Live Claude call with the raw schema only. Graded against the known answer."
-    else:
-        from grade import execute_select
-
-        graded = execute_select(path, drafted["sql"])
-        marker = "ungraded"
-        correct = None
-        note = "Live Claude call with the raw schema only. This question has no known answer to grade."
-    return {
-        "sql": drafted["sql"],
-        "steps": drafted["steps"],
-        "columns": graded["columns"],
-        "rows": graded["rows"],
-        "error": graded["error"],
-        "correct": correct,
-        "marker": "incorrect" if graded["error"] and preset_id else marker,
-        "note": note,
-    }
+        return _failed(str(exc), grade_it)
+    return _finish(
+        drafted["sql"],
+        drafted["steps"],
+        url=url,
+        dialect=dialect,
+        preset_id=preset_id,
+        grade_it=grade_it,
+        note=(
+            "Local mock with the raw schema only. Nothing was sent to Anthropic."
+            if mock_models()
+            else "Live Claude call with the raw schema only. Graded against the known answer."
+            if grade_it
+            else "Live Claude call with the raw schema only. This database has no known answer to grade."
+        ),
+    )
 
 
-def _failed(message: str) -> dict[str, Any]:
-    # Never include the key. Callers pass exception text that we already trimmed.
-    redacted = message.replace(os.environ.get("ANTHROPIC_API_KEY", "\0"), "[redacted]")
-    return {
-        "sql": "",
-        "steps": [],
-        "columns": [],
-        "rows": [],
-        "error": redacted,
-        "correct": False,
-        "marker": "incorrect",
-        "note": "The live call failed.",
-    }
-
-
-class _BridgeHandler(BaseHTTPRequestHandler):
-    """Forward OpenAI chat completions to Anthropic and strip an ``openai/`` model prefix.
-
-    Auto Ontology sends ChatOpenAI whenever the model id starts with ``openai/``.
-    Anthropic's compatible endpoint expects the bare Claude model id.
-    """
-
-    def log_message(self, fmt: str, *args: Any) -> None:
-        return
-
-    def do_POST(self) -> None:  # noqa: N802
-        length = int(self.headers.get("Content-Length", "0"))
-        raw = self.rfile.read(length)
-        try:
-            payload = json.loads(raw.decode() or "{}")
-        except json.JSONDecodeError:
-            self.send_error(400)
-            return
-        model = str(payload.get("model") or "")
-        if model.startswith("openai/"):
-            payload["model"] = model.removeprefix("openai/")
-        key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-        request = Request(
-            "https://api.anthropic.com/v1/chat/completions",
-            data=json.dumps(payload).encode(),
-            headers={
-                "content-type": "application/json",
-                "authorization": f"Bearer {key}",
-            },
-            method="POST",
-        )
-        try:
-            with urlopen(request, timeout=120) as response:
-                data = response.read()
-                status = response.status
-        except HTTPError as exc:
-            data = exc.read()
-            status = exc.code
-        self.send_response(status)
-        self.send_header("content-type", "application/json")
-        self.send_header("content-length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-
-def ensure_anthropic_bridge() -> str:
-    """Start the bridge once. Returns the OpenAI-style base URL."""
-    global _proxy_started
-    with _proxy_lock:
-        if not _proxy_started:
-            server = ThreadingHTTPServer(("127.0.0.1", PROXY_PORT), _BridgeHandler)
-            thread = threading.Thread(target=server.serve_forever, name="anthropic-bridge", daemon=True)
-            thread.start()
-            _proxy_started = True
-    return f"http://127.0.0.1:{PROXY_PORT}/v1"
-
-
-def _point_library_at_claude() -> None:
-    base = ensure_anthropic_bridge()
-    model = f"openai/{_model()}"
-    key = os.environ["ANTHROPIC_API_KEY"]
-    for prefix in ("REASONING", "NON_REASONING", "DEFAULT_MODELS"):
-        os.environ[f"{prefix}_API_KEY"] = key
-        os.environ[f"{prefix}_ENDPOINT"] = base
-        os.environ[f"{prefix}_MODEL"] = model
-
-
-def live_ontology(path: Path, question: str, preset_id: str | None) -> dict[str, Any]:
+def live_ontology(
+    question: str,
+    *,
+    url: str,
+    dialect: str,
+    preset_id: str | None,
+    grade_it: bool,
+) -> dict[str, Any]:
     """Ask Auto Ontology's text-to-SQL agent. Requires a compiled store."""
-    os.environ["CONNECTION_STRINGS"] = sqlite_url(path)
+    os.environ["CONNECTION_STRINGS"] = url
     try:
-        _point_library_at_claude()
+        configure_library()
+        blank_retrieval_samples()
         from auto_ontology.connectors.registry import get_connectors, invalidate_connectors_cache
         from auto_ontology.retrieval.text_to_sql.main import stream_agent_response
         from auto_ontology.utils import get_data_objects_retriever, get_semantic_objects_retriever
@@ -237,16 +160,50 @@ def live_ontology(path: Path, question: str, preset_id: str | None) -> dict[str,
                     if answer.get("thoughts"):
                         steps.append(str(answer["thoughts"]))
             elif event.get("type") == "error":
-                return _failed(str(event.get("message") or "Auto Ontology agent failed"))
+                return _failed(str(event.get("message") or "Auto Ontology agent failed"), grade_it)
     except Exception as exc:
         return _failed(
-            "Auto Ontology's agent did not run. Compilation needs Postgres, pgvector, "
-            f"and an embedding endpoint. {type(exc).__name__}: {exc}"
+            "Auto Ontology's agent did not run. Build the ontology against the store first. "
+            f"{type(exc).__name__}: {exc}",
+            grade_it,
         )
     if answer_text:
         steps.append(answer_text)
-    if preset_id and preset_id in GOLD_SQL:
-        graded = grade(path, sql, GOLD_SQL[preset_id])
+    return _finish(
+        sql,
+        steps,
+        url=url,
+        dialect=dialect,
+        preset_id=preset_id,
+        grade_it=grade_it,
+        note=(
+            "Local mock of stream_agent_response. Nothing was sent to Anthropic or Google."
+            if mock_models()
+            else "Live Auto Ontology agent (stream_agent_response). Graded against the known answer."
+            if grade_it
+            else "Live Auto Ontology agent (stream_agent_response). This database has no known answer to grade."
+        ),
+    )
+
+
+def sqlite_source(path: Any) -> str:
+    return sqlite_url(path)
+
+
+def _finish(
+    sql: str,
+    steps: list[str],
+    *,
+    url: str,
+    dialect: str,
+    preset_id: str | None,
+    grade_it: bool,
+    note: str,
+) -> dict[str, Any]:
+    if grade_it and preset_id and preset_id in GOLD_SQL:
+        from pathlib import Path
+
+        graded = grade(Path(url.removeprefix("sqlite://")), sql, GOLD_SQL[preset_id])
         return {
             "sql": sql,
             "steps": steps,
@@ -255,11 +212,9 @@ def live_ontology(path: Path, question: str, preset_id: str | None) -> dict[str,
             "error": graded["error"],
             "correct": graded["correct"] if not graded["error"] else False,
             "marker": graded["marker"] if not graded["error"] else "incorrect",
-            "note": "Live Auto Ontology agent (stream_agent_response). Graded against the known answer.",
+            "note": note,
         }
-    from grade import execute_select
-
-    graded = execute_select(path, sql) if sql else {"columns": [], "rows": [], "error": "No SQL."}
+    graded = execute_on(url, sql, dialect) if sql else {"columns": [], "rows": [], "error": "No SQL."}
     return {
         "sql": sql,
         "steps": steps,
@@ -268,5 +223,26 @@ def live_ontology(path: Path, question: str, preset_id: str | None) -> dict[str,
         "error": graded["error"],
         "correct": None,
         "marker": "ungraded",
-        "note": "Live Auto Ontology agent. This question has no known answer to grade.",
+        "note": note,
+    }
+
+
+def _redact(message: str) -> str:
+    from model_bridge import _redact as redact_keys
+    import re
+
+    cleaned = redact_keys(message)
+    return re.sub(r"postgres(?:ql)?://\S+", "postgresql://[redacted]", cleaned)
+
+
+def _failed(message: str, grade_it: bool) -> dict[str, Any]:
+    return {
+        "sql": "",
+        "steps": [],
+        "columns": [],
+        "rows": [],
+        "error": _redact(message),
+        "correct": False if grade_it else None,
+        "marker": "incorrect" if grade_it else "ungraded",
+        "note": "The live call failed.",
     }
