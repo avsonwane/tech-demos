@@ -44,6 +44,10 @@ export function fetchBuild(): Promise<BuildStatus> {
   return fetch("/api/ontology/build").then((response) => readJson<BuildStatus>(response))
 }
 
+export function resetOntology(): Promise<BuildStatus> {
+  return fetch("/api/ontology/reset", { method: "POST" }).then((response) => readJson<BuildStatus>(response))
+}
+
 export function startBuild(omitSampleValues: boolean): Promise<BuildStatus> {
   return fetch("/api/ontology/build", {
     method: "POST",

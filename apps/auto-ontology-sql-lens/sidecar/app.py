@@ -14,8 +14,10 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from build_job import mark_reset
 from build_job import start as start_build
 from build_job import status as build_status
+from build_job import redact as redact_text
 from envfile import load_env_file
 from gold import CALENDAR_NOTE, PRESETS, PRESET_BY_ID
 from live_answer import anthropic_configured, live_ontology, live_raw
@@ -172,6 +174,25 @@ def ontology() -> dict[str, Any]:
 @app.get("/api/ontology/build")
 def ontology_build_status() -> dict[str, Any]:
     return build_status()
+
+
+@app.post("/api/ontology/reset")
+def ontology_reset() -> JSONResponse:
+    if sample_mode():
+        return JSONResponse({"error": "Sample mode has no ontology store."}, status_code=400)
+    if build_status()["state"] == "running":
+        return JSONResponse({"error": "A build is running."}, status_code=409)
+    store = store_database_url()
+    if not store:
+        return JSONResponse({"error": "ONTOLOGY_STORE_URL is not set."}, status_code=400)
+    try:
+        from migrate_store import reset_store
+
+        reset_store(store)
+    except Exception as exc:
+        return JSONResponse({"error": redact_text(f"{type(exc).__name__}: {exc}")}, status_code=400)
+    mark_reset()
+    return JSONResponse(build_status())
 
 
 @app.post("/api/ontology/build")

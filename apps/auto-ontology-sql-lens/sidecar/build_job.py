@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from typing import Any
 
@@ -20,7 +21,6 @@ def install_log_redaction() -> None:
     global _redaction_installed
     if _redaction_installed:
         return
-    import logging
     import re
 
     pattern = re.compile(r"postgres(?:ql)?://\S+")
@@ -68,6 +68,63 @@ def _set(state: str, stage: str, error: str | None = None) -> None:
             _status["stages"].append(stage)
         if error is not None:
             _status["error"] = error
+
+
+def describe_compilation(tables: int, terms: int, embedded: int, notes: list[str]) -> str | None:
+    """A user-facing error when a compile finished with too little written.
+
+    Auto Ontology catches a per-table exception, logs it, and still returns.
+    Embedding failures are also swallowed after a retry, so the graph can
+    hold a handful of terms and no vectors while the caller is told it worked.
+    """
+    problems: list[str] = []
+    if tables and terms == 0:
+        problems.append(f"Compilation wrote 0 terms for {tables} catalog tables.")
+    elif tables >= 8 and terms * 2 < tables:
+        problems.append(
+            f"Compilation wrote {terms} terms for {tables} catalog tables. "
+            "A table that raises is skipped, and the run still returns."
+        )
+    if terms and embedded == 0:
+        problems.append(
+            f"The store has {terms} terms and 0 embedding rows. "
+            "Retrieve embeds the question and will fail until vectors are stored."
+        )
+    if notes:
+        problems.append("Library warnings: " + " | ".join(notes[:6]))
+    if not problems:
+        return None
+    problems.append("Reset the ontology store, then build again.")
+    return " ".join(problems)
+
+
+def compilation_counts() -> tuple[int, int, int]:
+    """Catalog tables, terms, and semantic-layer embedding rows in the store."""
+    import psycopg
+
+    url = store_database_url()
+    with psycopg.connect(url) as connection:
+        tables = connection.execute("SELECT COUNT(*) FROM catalog_table").fetchone()[0]
+        terms = connection.execute("SELECT COUNT(*) FROM term").fetchone()[0]
+        present = connection.execute("SELECT to_regclass('vdb.semantic_layer')").fetchone()[0]
+        embedded = 0
+        if present:
+            embedded = connection.execute(
+                "SELECT COUNT(*) FROM vdb.semantic_layer WHERE embedding IS NOT NULL"
+            ).fetchone()[0]
+    return int(tables), int(terms), int(embedded)
+
+
+def mark_reset() -> None:
+    with _lock:
+        _status.update(
+            {
+                "state": "idle",
+                "stage": "Store reset",
+                "stages": ["Store reset"],
+                "error": None,
+            }
+        )
 
 
 def redact(text: str) -> str:
@@ -118,12 +175,54 @@ def run_blocking(omit_sample_values: bool = False) -> None:
 
 
 def _guarded(omit_sample_values: bool) -> None:
+    notes: list[str] = []
+    handler = _Capture(notes)
+    logging.getLogger("auto_ontology").addHandler(handler)
     try:
         _execute(omit_sample_values)
+        if status()["state"] == "running":
+            problem = _compilation_problem(notes)
+            if problem:
+                _set("error", "Compilation incomplete", problem)
+            else:
+                tables, terms, embedded = compilation_counts()
+                _set("done", f"Ontology compiled ({terms} terms, {tables} tables, {embedded} embeddings)")
     except Exception as exc:
         _set("error", "Failed", redact(f"{type(exc).__name__}: {exc}"))
     finally:
+        logging.getLogger("auto_ontology").removeHandler(handler)
         restore_compile_policy()
+
+
+class _Capture(logging.Handler):
+    """Keep the warnings Auto Ontology logs instead of raising."""
+
+    def __init__(self, notes: list[str]) -> None:
+        super().__init__(level=logging.WARNING)
+        self._notes = notes
+
+    def emit(self, record: logging.LogRecord) -> None:
+        message = record.getMessage()
+        interesting = (
+            "inline embed" in message
+            or "giving up after" in message
+            or "Unexpected error processing table" in message
+            or "Embedding endpoint returned" in message
+            or "produced 0/" in message
+        )
+        if not interesting:
+            return
+        if record.exc_info and record.exc_info[1] is not None:
+            message = f"{message}: {record.exc_info[1]}"
+        self._notes.append(redact(message)[:400])
+
+
+def _compilation_problem(notes: list[str]) -> str | None:
+    try:
+        tables, terms, embedded = compilation_counts()
+    except Exception as exc:
+        return redact(f"Could not read compilation counts: {type(exc).__name__}: {exc}")
+    return describe_compilation(tables, terms, embedded, notes)
 
 
 def _execute(omit_sample_values: bool) -> None:
@@ -159,4 +258,3 @@ def _execute(omit_sample_values: bool) -> None:
         run_semantic_compilation(connector.database_name)
     finally:
         connector.close()
-    _set("done", "Ontology compiled")

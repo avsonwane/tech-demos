@@ -1,4 +1,7 @@
-from pgurl import parse_pg_url, with_read_only
+import pytest
+
+from migrate_store import reset_store
+from pgurl import parse_pg_url, same_database, with_read_only
 
 
 def test_read_only_option_is_added_once():
@@ -19,3 +22,18 @@ def test_parse_splits_the_store_url():
         "port": "5433",
         "database": "auto_ontology",
     }
+
+
+def test_same_database_ignores_user_and_password():
+    source = "postgresql://reader:secret-source@localhost:5432/hrms"
+    assert same_database(source, "postgresql://ontology:other@127.0.0.1:5432/hrms")
+    assert not same_database(source, "postgresql://ontology:other@localhost:5432/auto_ontology")
+    assert not same_database(source, "postgresql://ontology:other@db.internal:5432/hrms")
+
+
+def test_reset_refuses_the_source_database(monkeypatch):
+    monkeypatch.setenv("SOURCE_DATABASE_URL", "postgresql://reader:secret-source@localhost:5432/hrms")
+    with pytest.raises(RuntimeError, match="same database") as caught:
+        reset_store("postgresql://ontology:secret-store@localhost:5432/hrms")
+    assert "secret-source" not in str(caught.value)
+    assert "secret-store" not in str(caught.value)

@@ -8,9 +8,16 @@ forwarding.
 
 Embeddings are the other way around. The library posts NVIDIA fields
 (``input_type``, ``truncate``, ``modality``) and does not send ``dimensions``.
-The store is ``vector(2048)``. Gemini's OpenAI-compatible endpoint wants
-``dimensions`` and does not use those NVIDIA fields, so the bridge drops them
-and asks Gemini for 2048 dimensions.
+The store column is 2048-d (``vector``, then ``halfvec`` when pgvector can
+build the index). Gemini's OpenAI-compatible endpoint honors ``dimensions``
+for any size from 128 to 3072 and does not use those NVIDIA fields, so the
+bridge drops them and asks for 2048. ``gemini-embedding-001`` does not
+normalize a truncated vector; the bridge does. The endpoint also omits
+``index`` when the value is 0, and the OpenAI client then stores ``None``.
+Auto Ontology rejects that shape (``sorted(indexes) != range(n)``), including
+the one-input retrieve call, whose error still says "1 vector(s) for 1
+input(s)". The bridge writes the missing index back before the client parses
+the body.
 
 Rerank is used only while compiling bridge-table metrics. There is no Gemini
 rerank API. The bridge scores passages locally and the text never leaves the
@@ -312,11 +319,83 @@ def _forward(url: str, payload: dict[str, Any], headers: dict[str, str]) -> tupl
 
 def _gemini_payload(payload: dict[str, Any]) -> dict[str, Any]:
     """Drop NVIDIA-only fields and pin the store dimension."""
-    return {
+    body: dict[str, Any] = {
         "model": embed_model(),
         "input": payload.get("input"),
         "dimensions": EMBED_DIMENSIONS,
     }
+    encoding = payload.get("encoding_format")
+    if isinstance(encoding, str) and encoding:
+        body["encoding_format"] = encoding
+    return body
+
+
+def _unit(values: list[float]) -> list[float]:
+    """L2-normalize. ``gemini-embedding-001`` only does this itself at 3072-d."""
+    square = sum(value * value for value in values)
+    if square <= 0.0:
+        return values
+    scale = square ** 0.5
+    return [value / scale for value in values]
+
+
+def _coerce_index(item: dict[str, Any], position: int) -> int:
+    """Fill the index Gemini omits. An index it did send is kept."""
+    if "index" not in item or item["index"] is None:
+        return position
+    value = item["index"]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("Gemini embedding index is not a number.")
+    if isinstance(value, float) and not value.is_integer():
+        raise ValueError("Gemini embedding index is not an integer.")
+    return int(value)
+
+
+def repair_gemini_embedding_payload(
+    payload: dict[str, Any], *, expected_dimensions: int
+) -> dict[str, Any]:
+    """Make a Gemini embeddings body acceptable to ``embed_texts``.
+
+    Raises ``ValueError`` when the vectors are not ``expected_dimensions``
+    long or the indices, after filling gaps, are not ``0 .. n-1``.
+    """
+    data = payload.get("data")
+    if not isinstance(data, list) or not data:
+        raise ValueError("Gemini embedding response has no data array.")
+    repaired: list[dict[str, Any]] = []
+    for position, item in enumerate(data):
+        if not isinstance(item, dict):
+            raise ValueError("Gemini embedding response has a non-object data item.")
+        vector = item.get("embedding")
+        if (
+            not isinstance(vector, list)
+            or not vector
+            or not all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in vector)
+        ):
+            raise ValueError("Gemini embedding response has a vector that is not a list of numbers.")
+        if len(vector) != expected_dimensions:
+            raise ValueError(
+                f"Gemini returned a {len(vector)}-d vector and the ontology store "
+                f"column is {expected_dimensions}-d. gemini-embedding-001 accepts "
+                "128 to 3072 via the dimensions field. Reset the ontology store "
+                "before changing that column."
+            )
+        values = [float(value) for value in vector]
+        if expected_dimensions != 3072:
+            values = _unit(values)
+        repaired.append({**item, "index": _coerce_index(item, position), "embedding": values})
+    indices = sorted(entry["index"] for entry in repaired)
+    if indices != list(range(len(repaired))):
+        raise ValueError(
+            f"Gemini embedding indices are {indices}, expected 0 through {len(repaired) - 1}."
+        )
+    return {**payload, "data": repaired}
+
+
+def repair_gemini_embeddings(body: bytes) -> bytes:
+    payload = json.loads(body.decode())
+    repaired = repair_gemini_embedding_payload(payload, expected_dimensions=EMBED_DIMENSIONS)
+    return json.dumps(repaired).encode()
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -349,7 +428,12 @@ class _Handler(BaseHTTPRequestHandler):
                 _gemini_payload(payload),
                 {"content-type": "application/json", "authorization": f"Bearer {key}"},
             )
-            return status, body
+            if status != 200:
+                return status, body
+            try:
+                return 200, repair_gemini_embeddings(body)
+            except (ValueError, json.JSONDecodeError) as exc:
+                return 400, json.dumps({"error": _redact(str(exc))}).encode()
         if path.endswith("/chat/completions"):
             STATS.chat += 1
             if mock_models():

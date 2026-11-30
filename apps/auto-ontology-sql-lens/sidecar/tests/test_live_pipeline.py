@@ -70,6 +70,16 @@ def test_compilation_writes_terms_from_the_library():
         names = {row["name"] for row in fetch_all_terms()}
         assert "Customer Master" in names
         assert "Order Header" in names
+        from build_job import compilation_counts
+
+        tables, terms, embedded = compilation_counts()
+        assert tables == 5
+        assert terms >= 5
+        assert embedded > 0
+        import psycopg
+
+        with psycopg.connect(STORE) as connection:
+            assert connection.execute("SELECT to_regclass('frontend.configurations')").fetchone()[0]
         assert STATS.embed > 0
         assert STATS.chat > 0
         assert STATS.forwarded == before_forwarded

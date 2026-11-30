@@ -45,7 +45,7 @@ bun install && bun run dev
 
 - Vite: port **5177**
 - API: port **8013**
-- Local model bridge: port **8014**. Chat goes to Anthropic (`claude-sonnet-4-5`, override with `ANTHROPIC_MODEL`). Embeddings go to Gemini (`gemini-embedding-001`) at `https://generativelanguage.googleapis.com/v1beta/openai/embeddings`, with NVIDIA-only fields removed and `dimensions` set to 2048 so the vectors fit Auto Ontology's store. Rerank stays on this machine.
+- Local model bridge: port **8014**. Chat goes to Anthropic (`claude-sonnet-4-5`, override with `ANTHROPIC_MODEL`). Embeddings go to Gemini (`gemini-embedding-001`) at `https://generativelanguage.googleapis.com/v1beta/openai/embeddings`. The library does not send `dimensions` and does send NVIDIA-only fields, so the bridge asks for 2048 (the store column; Gemini accepts 128–3072) and drops those fields. `gemini-embedding-001` leaves a truncated vector unnormalized, so the bridge normalizes it. Gemini also omits `index` when it is 0; the bridge fills that in, because Auto Ontology rejects the gap. Rerank stays on this machine.
 
 `bun run dev` creates `sidecar/.venv` on first run and installs Auto Ontology 1.3.0 from Git.
 
@@ -58,6 +58,16 @@ Live mode is a Postgres source plus the ontology store. Preset questions are sti
 **Privacy.** In live mode the page says so: schema, sample row values, and query results are sent to Anthropic and Google. **Skip sample row values** sets Auto Ontology's profiling sample limit to 0 and `PREVENT_SEMANTIC_FK_DB_QUERIES`, so column values are not stored or put in a prompt. Results of a question you ask are still sent, because the agent needs them to answer. The app never prints, logs, or commits keys or `.env`.
 
 Alembic migrations from Auto Ontology v1.3.0 are vendored at `sidecar/vendor/alembic` (they are not in the wheel). `LENS_FORCE_SAMPLE=1` keeps the recorded run even when `.env` is filled in. `LENS_MOCK_MODELS=1` runs the same pipeline against a local mock, for tests.
+
+A compile that writes far fewer terms than catalog tables, or terms with no embedding rows, is reported on the build panel instead of as a finished ontology. Auto Ontology skips a table that raises and still returns. Tables that already have a term are not compiled again, so a partial store has to be cleared first.
+
+**Reset ontology store** drops the catalog, terms, and vectors in `ONTOLOGY_STORE_URL` and migrates it again. It refuses when that URL is the same database as `SOURCE_DATABASE_URL`. The same action from a shell, after `.env` is filled in:
+
+```bash
+sidecar/.venv/bin/python sidecar/migrate_store.py --reset
+```
+
+Restart `bun run dev` after pulling so the bridge process loads the embedding fix, then reset, then **Build ontology**.
 
 ## Tests
 

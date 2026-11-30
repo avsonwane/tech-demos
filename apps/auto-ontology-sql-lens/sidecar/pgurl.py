@@ -23,6 +23,24 @@ def parse_pg_url(url: str) -> dict[str, str]:
     }
 
 
+def _host_key(host: str) -> str:
+    folded = host.casefold()
+    if folded in {"localhost", "127.0.0.1", "::1"}:
+        return "localhost"
+    return folded
+
+
+def same_database(left: str, right: str) -> bool:
+    """True when both URLs name the same host, port, and database."""
+    a = parse_pg_url(left)
+    b = parse_pg_url(right)
+    return bool(a["database"]) and (
+        _host_key(a["host"]) == _host_key(b["host"])
+        and a["port"] == b["port"]
+        and a["database"].casefold() == b["database"].casefold()
+    )
+
+
 def apply_store_env(url: str) -> None:
     """Point Auto Ontology's ``POSTGRES_*`` settings at the ontology store."""
     parsed = parse_pg_url(url)

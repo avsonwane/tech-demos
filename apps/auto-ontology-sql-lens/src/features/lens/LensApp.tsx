@@ -12,6 +12,7 @@ import {
   fetchOntology,
   fetchPresets,
   fetchSchema,
+  resetOntology,
   savePrivacy,
   startBuild,
 } from "./api"
@@ -72,6 +73,24 @@ export function LensApp() {
     }, 800)
     return () => window.clearInterval(timer)
   }, [health?.build?.state])
+
+  async function resetStore() {
+    const confirmed = window.confirm(
+      "Delete the compiled catalog, terms, and vectors in the ontology store and migrate it again? The source database is not modified.",
+    )
+    if (!confirmed) return
+    setBusy(true)
+    setError(null)
+    try {
+      const next = await resetOntology()
+      setHealth((current) => (current ? { ...current, build: next } : current))
+      setOntology(await fetchOntology())
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The store was not reset.")
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function buildOntology() {
     setBusy(true)
@@ -155,18 +174,33 @@ export function LensApp() {
                 <h2 className="font-heading text-xl">Build ontology</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Runs Auto Ontology ingest and run_semantic_compilation against the read-only source.
+                  Tables that already have a term are left as they are, so a partial build needs a reset
+                  before it will compile those tables again.
                 </p>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                className="normal-case tracking-normal"
-                data-testid="build-ontology"
-                disabled={busy || health.build?.state === "running"}
-                onClick={() => void buildOntology()}
-              >
-                {health.build?.state === "running" ? "Building" : "Build ontology"}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="normal-case tracking-normal"
+                  data-testid="reset-ontology"
+                  disabled={busy || health.build?.state === "running"}
+                  onClick={() => void resetStore()}
+                >
+                  Reset ontology store
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="normal-case tracking-normal"
+                  data-testid="build-ontology"
+                  disabled={busy || health.build?.state === "running"}
+                  onClick={() => void buildOntology()}
+                >
+                  {health.build?.state === "running" ? "Building" : "Build ontology"}
+                </Button>
+              </div>
             </div>
             <label className="flex items-start gap-2 text-sm">
               <input
@@ -192,7 +226,11 @@ export function LensApp() {
                 ))}
               </ol>
             ) : null}
-            {health.build?.error ? <p className="text-sm text-destructive">{health.build.error}</p> : null}
+            {health.build?.error ? (
+              <p className="text-sm whitespace-pre-wrap text-destructive" data-testid="build-error">
+                {health.build.error}
+              </p>
+            ) : null}
           </section>
         ) : null}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
