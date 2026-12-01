@@ -1,0 +1,16 @@
+# Local Auto Ontology store. The source database (SOURCE_DATABASE_URL) is yours
+# and is not started here. Change the password before you expose this port.
+services:
+  ontology-store:
+    image: pgvector/pgvector:pg16
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: ontology
+      POSTGRES_PASSWORD: change-me
+      POSTGRES_DB: auto_ontology
+    volumes:
+      - ontology-store:/var/lib/postgresql/data
+
+volumes:
+  ontology-store:

@@ -1,0 +1,105 @@
+{
+  "terms": [
+    {
+      "name": "Customer",
+      "table": "cust_mstr",
+      "description": "A person or account that places orders. flg_act = 0 means the customer has churned. dt_last is the last posted order date and is not the churn rule.",
+      "synonyms": ["account", "buyer", "client"],
+      "columns": [
+        {"column": "cid", "label": "Customer Id"},
+        {"column": "nm", "label": "Customer Name"},
+        {"column": "reg_cd", "label": "Customer Region Code"},
+        {"column": "flg_act", "label": "Active Flag"},
+        {"column": "dt_last", "label": "Last Posted Order Date"}
+      ]
+    },
+    {
+      "name": "Customer Region",
+      "table": "geo_dim",
+      "description": "The sales region the customer belongs to. This is the region for revenue by region.",
+      "synonyms": ["sales region", "territory"],
+      "columns": [
+        {"column": "reg_cd", "label": "Region Code"},
+        {"column": "reg_nm", "label": "Region Name"}
+      ]
+    },
+    {
+      "name": "Warehouse Region",
+      "table": "wh_reg",
+      "description": "The depot an order ships from. Codes overlap Customer Region codes. Names are depots, not sales regions.",
+      "synonyms": ["depot", "ship-from region"],
+      "columns": [
+        {"column": "reg_cd", "label": "Warehouse Code"},
+        {"column": "reg_nm", "label": "Warehouse Name"}
+      ]
+    },
+    {
+      "name": "Order",
+      "table": "t_ord_hdr",
+      "description": "One sales order. amt_x is revenue only when flg_st is P (posted). V is void and D is draft. ship_reg is the warehouse, not the customer region.",
+      "synonyms": ["sales order", "invoice header"],
+      "columns": [
+        {"column": "oid", "label": "Order Id"},
+        {"column": "cid", "label": "Customer Id"},
+        {"column": "dt_ord", "label": "Order Date"},
+        {"column": "amt_x", "label": "Order Revenue"},
+        {"column": "flg_st", "label": "Posting Status"},
+        {"column": "ship_reg", "label": "Warehouse Region Code"}
+      ]
+    },
+    {
+      "name": "Order Line",
+      "table": "t_ord_ln",
+      "description": "A merchandise line. amt_ln excludes freight, which sits only on the order header, so summing lines is not revenue.",
+      "synonyms": ["line item", "invoice line"],
+      "columns": [
+        {"column": "lid", "label": "Line Id"},
+        {"column": "oid", "label": "Order Id"},
+        {"column": "sku", "label": "SKU"},
+        {"column": "qty", "label": "Quantity"},
+        {"column": "amt_ln", "label": "Merchandise Amount"}
+      ]
+    }
+  ],
+  "join_notes": {
+    "t_ord_hdr.cid->cust_mstr.cid": {
+      "note": "The customer who placed the order.",
+      "valid_for": "Customer"
+    },
+    "cust_mstr.reg_cd->geo_dim.reg_cd": {
+      "note": "Customer region. Revenue by region uses this path.",
+      "valid_for": "Revenue by region"
+    },
+    "t_ord_hdr.ship_reg->wh_reg.reg_cd": {
+      "note": "Warehouse the order shipped from. Same codes as customer regions, different meaning. Not valid for revenue by region.",
+      "valid_for": "Shipment origin"
+    },
+    "t_ord_ln.oid->t_ord_hdr.oid": {
+      "note": "Lines of an order. Line amounts leave out freight that is only on amt_x.",
+      "valid_for": "Line detail"
+    }
+  },
+  "metrics": [
+    {
+      "name": "Revenue",
+      "term": "Order",
+      "purpose": "Posted order revenue. Do not sum amt_ln. Do not include flg_st of V or D. Do not group by the warehouse region.",
+      "synonyms": ["sales", "booked revenue"],
+      "sql": "SELECT SUM(amt_x) AS revenue FROM t_ord_hdr WHERE flg_st = 'P'"
+    },
+    {
+      "name": "Repeat order count",
+      "term": "Customer",
+      "purpose": "How many posted orders a customer has. Repeat means the count is at least 2. Voids and drafts are not counted.",
+      "synonyms": ["repeat purchase", "returning customer"],
+      "sql": "SELECT cid, COUNT(*) AS posted_orders FROM t_ord_hdr WHERE flg_st = 'P' GROUP BY cid"
+    },
+    {
+      "name": "Churned customer",
+      "term": "Customer",
+      "purpose": "A customer with flg_act = 0. Do not infer churn from how recent dt_ord or dt_last is.",
+      "synonyms": ["inactive customer", "lost customer"],
+      "sql": "SELECT cid, nm FROM cust_mstr WHERE flg_act = 0"
+    }
+  ]
+}
