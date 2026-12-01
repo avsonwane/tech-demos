@@ -5,13 +5,13 @@ Uses Auto Ontology's SQLite connector for the execution. No model calls.
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 from typing import Any
 
 import sqlglot
 from sqlglot import exp
 
+from jsonsafe import to_jsonable
 from shop import sqlite_url
 
 
@@ -29,21 +29,6 @@ def guard_select(sql: str, dialect: str = "sqlite") -> str | None:
     if not isinstance(trees[0], exp.Query):
         return "Only a single SELECT is allowed."
     return None
-
-
-def _plain(value: Any) -> Any:
-    if value is None:
-        return None
-    if hasattr(value, "item") and not isinstance(value, (bytes, str)):
-        try:
-            value = value.item()
-        except Exception:
-            pass
-    if isinstance(value, float):
-        if math.isnan(value) or math.isinf(value):
-            return None
-        return value
-    return value
 
 
 def execute_on(url: str, sql: str, dialect: str = "sqlite") -> dict[str, Any]:
@@ -64,7 +49,7 @@ def execute_on(url: str, sql: str, dialect: str = "sqlite") -> dict[str, Any]:
     finally:
         database.close()
     columns = [str(column) for column in frame.columns]
-    rows = [[_plain(cell) for cell in row] for row in frame.itertuples(index=False, name=None)]
+    rows = to_jsonable([list(row) for row in frame.itertuples(index=False, name=None)])
     return {"columns": columns, "rows": rows, "error": None}
 
 

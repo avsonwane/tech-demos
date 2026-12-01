@@ -124,6 +124,8 @@ def test_a_short_compile_is_reported_instead_of_finished():
     assert "0 embedding" in message
     assert "Reset the ontology store" in message
     assert describe_compilation(5, 5, 12, []) is None
+    assert describe_compilation(525, 500, 4000, [], skipped=20) is None
+    assert describe_compilation(525, 5, 0, [], skipped=20) is not None
 
 
 def test_skip_samples_uses_auto_ontology_knobs():

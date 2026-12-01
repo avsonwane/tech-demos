@@ -226,6 +226,28 @@ export function LensApp() {
                 ))}
               </ol>
             ) : null}
+            {health.build?.skipped?.length ? (
+              <div className="text-sm" data-testid="skipped-tables">
+                <p>
+                  {health.build.skipped.length}{" "}
+                  {health.build.skipped.length === 1 ? "table" : "tables"} left out of sample
+                  profiling, or skipped after a sample-free retry. The rest of the ontology still
+                  builds.
+                </p>
+                <ul className="mt-2 max-h-48 space-y-1 overflow-auto pl-4">
+                  {health.build.skipped.slice(0, 40).map((item) => (
+                    <li key={`${item.table}-${item.reason}`}>
+                      {item.table} — {item.reason}
+                    </li>
+                  ))}
+                </ul>
+                {health.build.skipped.length > 40 ? (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {health.build.skipped.length - 40} more tables are in the build status.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {health.build?.error ? (
               <p className="text-sm whitespace-pre-wrap text-destructive" data-testid="build-error">
                 {health.build.error}

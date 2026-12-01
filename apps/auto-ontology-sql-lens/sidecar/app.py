@@ -20,7 +20,8 @@ from build_job import status as build_status
 from build_job import redact as redact_text
 from envfile import load_env_file
 from gold import CALENDAR_NOTE, PRESETS, PRESET_BY_ID
-from live_answer import anthropic_configured, live_ontology, live_raw
+from jsonsafe import to_jsonable
+from live_answer import _failed, anthropic_configured, live_ontology, live_raw
 from model_bridge import mock_models
 from ontology import LIBRARY, ontology_view
 from pgurl import apply_store_env
@@ -211,6 +212,23 @@ def privacy(body: PrivacyBody) -> dict[str, bool]:
     return {"omit_sample_values": omit_sample_values()}
 
 
+def _isolated_lane(run: Any) -> dict[str, Any]:
+    """One lane's crash or unserializable row stays on that lane."""
+    try:
+        lane = run()
+    except Exception as exc:
+        lane = _failed(f"{type(exc).__name__}: {exc}", False)
+    try:
+        encoded = to_jsonable(lane)
+    except Exception as exc:
+        encoded = to_jsonable(
+            _failed(f"Result could not be serialized ({type(exc).__name__}).", False)
+        )
+    if not isinstance(encoded, dict):
+        encoded = to_jsonable(_failed("Result could not be serialized.", False))
+    return encoded
+
+
 @app.post("/api/ask")
 def ask(body: AskBody) -> JSONResponse:
     preset = PRESET_BY_ID.get(body.preset_id or "")
@@ -222,11 +240,11 @@ def ask(body: AskBody) -> JSONResponse:
         path = sqlite_path()
         if preset_id is None:
             note = "Sample mode has recorded answers for the three presets. Set ANTHROPIC_API_KEY for a live question."
-            raw = ungraded_lane(note)
-            grounded = ungraded_lane(note)
+            raw = _isolated_lane(lambda: ungraded_lane(note))
+            grounded = _isolated_lane(lambda: ungraded_lane(note))
         else:
-            raw = sample_lane(path, preset_id, "raw")
-            grounded = sample_lane(path, preset_id, "ontology")
+            raw = _isolated_lane(lambda: sample_lane(path, preset_id, "raw"))
+            grounded = _isolated_lane(lambda: sample_lane(path, preset_id, "ontology"))
         mode = "sample"
     else:
         view = schema_view()
@@ -237,16 +255,38 @@ def ask(body: AskBody) -> JSONResponse:
         else:
             url = sqlite_url(sqlite_path())
             dialect = "sqlite"
-        raw = live_raw(question, view["ddl"], url=url, dialect=dialect, preset_id=preset_id, grade_it=grade_it)
-        grounded = live_ontology(question, url=url, dialect=dialect, preset_id=preset_id, grade_it=grade_it)
+
+        def raw_lane() -> dict[str, Any]:
+            return live_raw(
+                question,
+                view["ddl"],
+                url=url,
+                dialect=dialect,
+                preset_id=preset_id,
+                grade_it=grade_it,
+            )
+
+        def ontology_lane() -> dict[str, Any]:
+            return live_ontology(
+                question,
+                url=url,
+                dialect=dialect,
+                preset_id=preset_id,
+                grade_it=grade_it,
+            )
+
+        raw = _isolated_lane(raw_lane)
+        grounded = _isolated_lane(ontology_lane)
         mode = "live"
     return JSONResponse(
-        {
-            "mode": mode,
-            "preset_id": preset_id,
-            "question": question,
-            "calendar_note": CALENDAR_NOTE,
-            "raw": raw,
-            "ontology": grounded,
-        }
+        to_jsonable(
+            {
+                "mode": mode,
+                "preset_id": preset_id,
+                "question": question,
+                "calendar_note": CALENDAR_NOTE,
+                "raw": raw,
+                "ontology": grounded,
+            }
+        )
     )

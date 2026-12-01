@@ -20,12 +20,18 @@ export type AskResponse = {
   ontology: Lane
 }
 
+export type SkippedTable = {
+  table: string
+  reason: string
+}
+
 export type BuildStatus = {
   state: "idle" | "running" | "done" | "error"
   stage: string
   stages: string[]
   error: string | null
   omit_sample_values: boolean
+  skipped?: SkippedTable[]
 }
 
 export type Health = {

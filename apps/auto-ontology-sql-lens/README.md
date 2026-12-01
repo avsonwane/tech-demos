@@ -61,6 +61,12 @@ Alembic migrations from Auto Ontology v1.3.0 are vendored at `sidecar/vendor/ale
 
 A compile that writes far fewer terms than catalog tables, or terms with no embedding rows, is reported on the build panel instead of as a finished ontology. Auto Ontology skips a table that raises and still returns. Tables that already have a term are not compiled again, so a partial store has to be cleared first.
 
+An empty table, or a table whose columns are all null, used to abort inside `probe_ascending_distinct_values`: a zero-row `SELECT DISTINCT` becomes a DataFrame with no columns, and `df.iloc[:, 0]` raises `IndexError: single positional indexer is out-of-bounds`. Those tables are compiled with sample probes left off and listed on the build panel (`empty table`, `all-null columns`). Any other table that still raises is retried with sample row values off, then skipped. A few of those do not fail the build. A table whose values are all one distinct value is compiled normally.
+
+A question such as “what’s the salary for this month?” used to return HTTP 500 when a numeric column came back as `decimal.Decimal`. Both lanes now encode result cells before the response is written: an integral decimal becomes an int, any other finite decimal a float, dates and UUIDs strings, bytea a length placeholder, and NaN or infinity null. If one lane raises, that lane’s error is the message and the other lane still renders. There is no separate streaming response; the agent’s events are consumed inside the ontology lane and returned as the same JSON.
+
+`Skipping unknown label 'Term'` and `'ColumnAttribute'` in `expand_info` is library noise. That function only expands catalog labels (`Table`, `Column`, `SqlAttribute`, and the rest of the data layer). The retrieve tool still turns Term and ColumnAttribute hits into tables through `fetch_term_table_pairs` and `fetch_attr_column_contexts`. The warning does not drop those terms.
+
 **Reset ontology store** drops the catalog, terms, and vectors in `ONTOLOGY_STORE_URL` and migrates it again. It refuses when that URL is the same database as `SOURCE_DATABASE_URL`. The same action from a shell, after `.env` is filled in:
 
 ```bash

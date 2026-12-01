@@ -71,6 +71,42 @@ def test_free_text_in_sample_mode_is_not_a_fake_answer():
     assert "presets" in body["raw"]["note"]
 
 
+def test_one_lane_can_fail_while_decimal_rows_still_render(monkeypatch):
+    from datetime import date
+    from decimal import Decimal
+    from uuid import UUID
+
+    monkeypatch.setattr("app.sample_mode", lambda: False)
+    monkeypatch.setattr("app.schema_view", lambda: {"engine": "postgres", "ddl": "create table pay (amount numeric);"})
+    monkeypatch.setattr("app.read_only_source_url", lambda: "postgresql://postgres@127.0.0.1:5432/unused")
+
+    def raw_blows(*_args, **_kwargs):
+        raise RuntimeError("raw lane exploded")
+
+    person = UUID("12345678-1234-5678-1234-567812345678")
+
+    def ontology_rows(*_args, **_kwargs):
+        return {
+            "sql": "select amount, hired, person from pay",
+            "steps": ["read the term"],
+            "columns": ["amount", "hired", "person"],
+            "rows": [[Decimal("100.50"), Decimal("100.00"), date(2026, 12, 1), person]],
+            "error": None,
+            "correct": None,
+            "marker": "ungraded",
+            "note": "fixture",
+        }
+
+    monkeypatch.setattr("app.live_raw", raw_blows)
+    monkeypatch.setattr("app.live_ontology", ontology_rows)
+    response = client.post("/api/ask", json={"question": "what's the salary for this month?"})
+    assert response.status_code == 200
+    body = response.json()
+    assert "raw lane exploded" in body["raw"]["error"]
+    assert body["ontology"]["rows"] == [[100.5, 100, "2026-12-01", str(person)]]
+    assert body["ontology"]["error"] is None
+
+
 def test_health_does_not_echo_a_key(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-DO-NOT-LEAK")
     monkeypatch.setenv("LENS_FORCE_SAMPLE", "1")

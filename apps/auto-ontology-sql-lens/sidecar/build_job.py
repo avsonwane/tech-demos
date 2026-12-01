@@ -11,6 +11,14 @@ from model_bridge import configure_library
 from pgurl import apply_store_env
 from sample_policy import apply_compile_policy, restore_compile_policy
 from source_db import read_only_source_url, store_database_url
+from table_guards import (
+    classify_source_tables,
+    hard_skip_count,
+    install_table_guards,
+    reset_skipped,
+    set_shapes,
+    skipped_tables,
+)
 
 _lock = threading.Lock()
 _redaction_installed = False
@@ -46,6 +54,7 @@ _status: dict[str, Any] = {
     "stages": [],
     "error": None,
     "omit_sample_values": False,
+    "skipped": [],
 }
 
 
@@ -57,6 +66,7 @@ def status() -> dict[str, Any]:
             "stages": list(_status["stages"]),
             "error": _status["error"],
             "omit_sample_values": _status["omit_sample_values"],
+            "skipped": [dict(item) for item in _status.get("skipped") or []],
         }
 
 
@@ -70,19 +80,29 @@ def _set(state: str, stage: str, error: str | None = None) -> None:
             _status["error"] = error
 
 
-def describe_compilation(tables: int, terms: int, embedded: int, notes: list[str]) -> str | None:
+def describe_compilation(
+    tables: int,
+    terms: int,
+    embedded: int,
+    notes: list[str],
+    skipped: int = 0,
+) -> str | None:
     """A user-facing error when a compile finished with too little written.
 
     Auto Ontology catches a per-table exception, logs it, and still returns.
     Embedding failures are also swallowed after a retry, so the graph can
     hold a handful of terms and no vectors while the caller is told it worked.
+    ``skipped`` is the number of tables this app gave up on after a sample-free
+    retry. Those are listed on their own and do not, by themselves, fail the
+    build.
     """
+    considered = max(tables - skipped, 0)
     problems: list[str] = []
-    if tables and terms == 0:
-        problems.append(f"Compilation wrote 0 terms for {tables} catalog tables.")
-    elif tables >= 8 and terms * 2 < tables:
+    if considered and terms == 0:
+        problems.append(f"Compilation wrote 0 terms for {considered} catalog tables.")
+    elif considered >= 8 and terms * 2 < considered:
         problems.append(
-            f"Compilation wrote {terms} terms for {tables} catalog tables. "
+            f"Compilation wrote {terms} terms for {considered} catalog tables. "
             "A table that raises is skipped, and the run still returns."
         )
     if terms and embedded == 0:
@@ -123,6 +143,7 @@ def mark_reset() -> None:
                 "stage": "Store reset",
                 "stages": ["Store reset"],
                 "error": None,
+                "skipped": [],
             }
         )
 
@@ -149,6 +170,7 @@ def start(omit_sample_values: bool) -> bool:
                 "stages": ["Starting"],
                 "error": None,
                 "omit_sample_values": omit_sample_values,
+                "skipped": [],
             }
         )
         _worker = threading.Thread(target=_guarded, args=(omit_sample_values,), name="ontology-build", daemon=True)
@@ -166,6 +188,7 @@ def run_blocking(omit_sample_values: bool = False) -> None:
                 "stages": ["Starting"],
                 "error": None,
                 "omit_sample_values": omit_sample_values,
+                "skipped": [],
             }
         )
     _guarded(omit_sample_values)
@@ -186,12 +209,23 @@ def _guarded(omit_sample_values: bool) -> None:
                 _set("error", "Compilation incomplete", problem)
             else:
                 tables, terms, embedded = compilation_counts()
-                _set("done", f"Ontology compiled ({terms} terms, {tables} tables, {embedded} embeddings)")
+                listed = len(skipped_tables())
+                suffix = f", {listed} tables without sample values" if listed else ""
+                _set(
+                    "done",
+                    f"Ontology compiled ({terms} terms, {tables} tables, {embedded} embeddings{suffix})",
+                )
     except Exception as exc:
         _set("error", "Failed", redact(f"{type(exc).__name__}: {exc}"))
     finally:
+        _remember_skipped()
         logging.getLogger("auto_ontology").removeHandler(handler)
         restore_compile_policy()
+
+
+def _remember_skipped() -> None:
+    with _lock:
+        _status["skipped"] = skipped_tables()
 
 
 class _Capture(logging.Handler):
@@ -222,7 +256,7 @@ def _compilation_problem(notes: list[str]) -> str | None:
         tables, terms, embedded = compilation_counts()
     except Exception as exc:
         return redact(f"Could not read compilation counts: {type(exc).__name__}: {exc}")
-    return describe_compilation(tables, terms, embedded, notes)
+    return describe_compilation(tables, terms, embedded, notes, skipped=hard_skip_count())
 
 
 def _execute(omit_sample_values: bool) -> None:
@@ -254,6 +288,13 @@ def _execute(omit_sample_values: bool) -> None:
         from auto_ontology.semantic.compile import run_semantic_compilation
 
         ingest_catalog(connector)
+        _set("running", "Checking empty and all-null tables")
+        reset_skipped()
+        try:
+            set_shapes(classify_source_tables(read_only_source_url()))
+        except Exception:
+            set_shapes([])
+        install_table_guards()
         _set("running", "Compiling terms, joins, and metrics")
         run_semantic_compilation(connector.database_name)
     finally:
