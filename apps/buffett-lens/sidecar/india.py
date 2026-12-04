@@ -7,7 +7,7 @@ Indian fiscal years usually end in March; the year number is the period-end year
 
 from __future__ import annotations
 
-from records import add_gap, blank_record, fact
+from records import LISTED_SHARE, add_gap, blank_record, fact
 
 SOURCE = "yahoo-finance"
 MAX_YEARS = 6
@@ -165,6 +165,8 @@ def normalize_india(
                 number = abs(number)
             unit = "shares" if field == "shares" else record["currency"]
             year[field] = fact(number, SOURCE, unit)
+            if field == "shares":
+                year[field]["basis"] = LISTED_SHARE
             if year["period_end"] is None:
                 year["period_end"] = period_end
         record["years"].append(year)

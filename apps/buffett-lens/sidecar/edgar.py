@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from records import add_gap, blank_record, fact
+from records import LISTED_SHARE, add_gap, blank_record, fact
 
 MONEY = "USD"
 SHARES = "shares"
@@ -198,6 +198,8 @@ def normalize_edgar(payload: dict, ticker: str, name: str | None = None) -> dict
                 number = abs(number)
             unit = SHARES if field == "shares" else MONEY
             year[field] = fact(number, SOURCE, unit)
+            if field == "shares":
+                year[field]["basis"] = LISTED_SHARE
             if year["period_end"] is None and ends.get(fy):
                 year["period_end"] = ends[fy]
         record["years"].append(year)

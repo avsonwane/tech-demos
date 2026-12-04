@@ -28,6 +28,7 @@ export type Fundamentals = {
 export type PriceQuote = {
   value: number | null
   currency: string
+  share_basis?: string | null
   provider: string
   provider_label: string
   as_of: string | null
@@ -54,7 +55,7 @@ export type Review = {
   mode_label: string
   mode_note: string
   model: string | null
-  verdict: "worth studying" | "wait for price" | "too hard"
+  verdict: "worth studying" | "wait for price" | "too hard" | null
   verdict_reason: string
   known: string[]
   unknown: string[]
@@ -63,6 +64,7 @@ export type Review = {
     low: number | null
     high: number | null
     currency: string
+    share_basis?: string | null
     per: string
     method: string
     multiple_low: number | null
@@ -72,10 +74,16 @@ export type Review = {
     note: string
   }
   margin_of_safety: {
+    status: "comparable" | "not comparable" | "not applicable"
+    reason: string | null
     price: number | null
+    price_currency: string | null
     price_provider: string | null
     price_provider_label: string | null
     currency: string
+    band_currency: string
+    share_basis: string | null
+    band_share_basis: string | null
     low: number | null
     high: number | null
     gap_to_low: number | null

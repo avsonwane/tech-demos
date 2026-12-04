@@ -8,7 +8,7 @@ split maintenance from growth, and the gap list says so.
 
 from __future__ import annotations
 
-from records import add_gap, fact, val
+from records import LISTED_SHARE, add_gap, fact, val
 
 STATUTORY_TAX = {"US": 0.21, "IN": 0.25}
 
@@ -23,6 +23,13 @@ def enrich(record: dict) -> dict:
     market = record.get("market") or "US"
     for index, year in enumerate(years):
         fy = year.get("fy")
+        shares_cell = year.get("shares")
+        if (
+            isinstance(shares_cell, dict)
+            and not shares_cell.get("basis")
+            and shares_cell.get("source") in {"sec-edgar", "yahoo-finance"}
+        ):
+            shares_cell["basis"] = LISTED_SHARE
         revenue = val(year, "revenue")
         operating = val(year, "operating_income")
         net = val(year, "net_income")

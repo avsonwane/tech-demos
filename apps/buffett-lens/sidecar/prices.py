@@ -12,6 +12,7 @@ import json
 from datetime import datetime, timezone
 from urllib.parse import quote
 
+from records import LISTED_SHARE
 from redact import env_get, redact
 from symbols import split_india
 
@@ -51,6 +52,7 @@ def _quote(value: float, currency: str, provider: str, note: str) -> dict:
     return {
         "value": float(value),
         "currency": currency,
+        "share_basis": LISTED_SHARE,
         "provider": provider,
         "provider_label": LABELS[provider],
         "as_of": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
@@ -62,6 +64,7 @@ def _unavailable(currency: str, note: str) -> dict:
     return {
         "value": None,
         "currency": currency,
+        "share_basis": None,
         "provider": "unavailable",
         "provider_label": LABELS["unavailable"],
         "as_of": None,

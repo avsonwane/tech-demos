@@ -186,7 +186,9 @@ function StudyView({ study }: { study: Study }) {
         <Card className="md:col-span-1">
           <CardContent className="flex flex-col gap-2 pt-6">
             <p className="text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">Verdict</p>
-            <p className="font-heading text-3xl tracking-tight">{review.verdict}</p>
+            <p className="font-heading text-3xl tracking-tight">
+              {review.verdict ?? "Verdict withheld"}
+            </p>
             <p className="text-sm leading-6">{review.verdict_reason}</p>
           </CardContent>
         </Card>

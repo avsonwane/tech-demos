@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 
+# One share of the listing the statements and the quote both describe.
+# An ADR, a different class, or an unknown ratio is a different basis.
+LISTED_SHARE = "listed-share"
+
+
 def fact(value: float, source: str, unit: str) -> dict:
     return {"value": float(value), "source": source, "unit": unit}
 

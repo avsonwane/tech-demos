@@ -9,7 +9,7 @@ later and is not allowed to change these numbers or the verdict.
 from __future__ import annotations
 
 from letters import letters_for
-from records import val
+from records import LISTED_SHARE, val
 
 STEP_ORDER = (
     ("circle", "Circle of competence"),
@@ -111,6 +111,7 @@ def _value_range(record: dict) -> dict:
         "note": "",
     }
     positives = [(fy, value) for fy, value in per_share if value > 0]
+    base["share_basis"] = _band_share_basis(record, [fy for fy, _value in positives])
     if len(positives) < 1:
         base["note"] = "Owner earnings per share are missing or not positive, so there is no band."
         return base
@@ -126,6 +127,70 @@ def _value_range(record: dict) -> dict:
         "Growth is not added on top."
     )
     return base
+
+
+def _band_share_basis(record: dict, years_used: list[int]) -> str | None:
+    """The per-share unit of the band. None when the years do not agree, or never said."""
+    if not years_used:
+        return None
+    by_fy = {year.get("fy"): year for year in record.get("years") or []}
+    found: list[str] = []
+    for fy in years_used:
+        cell = (by_fy.get(fy) or {}).get("shares")
+        basis = cell.get("basis") if isinstance(cell, dict) else None
+        if not isinstance(basis, str) or not basis.strip():
+            return None
+        found.append(basis.strip())
+    if len(set(found)) != 1:
+        return None
+    return found[0]
+
+
+def confirm_same_listing(record: dict, price: dict | None) -> None:
+    """A quote for this same ticker is one listed share when the statements say so.
+
+    A quote that already names a basis is left alone, including a mismatch.
+    """
+    if not price or price.get("value") is None or price.get("share_basis"):
+        return
+    bases = []
+    for year in record.get("years") or []:
+        cell = year.get("shares")
+        if isinstance(cell, dict) and cell.get("value") not in (None, 0):
+            bases.append(cell.get("basis"))
+    if bases and all(basis == LISTED_SHARE for basis in bases):
+        price["share_basis"] = LISTED_SHARE
+
+
+def withhold_reason(band: dict, price: dict | None) -> str | None:
+    """Why the quote must not be subtracted from the band. None when they match.
+
+    No foreign-exchange conversion. A missing price is not a mismatch; there is
+    nothing on the page to compare. A missing band is the too-hard path.
+    """
+    if not price or price.get("value") is None or band.get("low") is None:
+        return None
+    problems: list[str] = []
+    quote_ccy = str(price.get("currency") or "").strip().upper()
+    band_ccy = str(band.get("currency") or "").strip().upper()
+    if not quote_ccy or not band_ccy or quote_ccy != band_ccy:
+        problems.append(
+            f"Quote is in {quote_ccy or 'an unknown currency'}, "
+            f"valuation is in {band_ccy or 'an unknown currency'}"
+        )
+    quote_basis = price.get("share_basis")
+    band_basis = band.get("share_basis")
+    quote_basis = quote_basis.strip() if isinstance(quote_basis, str) else ""
+    band_basis = band_basis.strip() if isinstance(band_basis, str) else ""
+    if not quote_basis or not band_basis:
+        problems.append("Share basis could not be confirmed")
+    elif quote_basis != band_basis:
+        problems.append(
+            f"Quote share basis is {quote_basis}, valuation share basis is {band_basis}"
+        )
+    if not problems:
+        return None
+    return ". ".join(problems) + " — verdict withheld"
 
 
 def _hard_reasons(record: dict) -> list[str]:
@@ -150,12 +215,15 @@ def _hard_reasons(record: dict) -> list[str]:
     return reasons
 
 
-def _verdict(record: dict, price: dict | None, band: dict) -> tuple[str, str]:
+def _verdict(record: dict, price: dict | None, band: dict) -> tuple[str | None, str]:
     reasons = _hard_reasons(record)
     if reasons or band.get("low") is None:
         if band.get("low") is None and not any("Owner earnings" in reason for reason in reasons):
             reasons.append("There is no owner-earnings band to compare with a price.")
         return "too hard", " ".join(reasons) if reasons else "The record is not solid enough to study from these lines."
+    withheld = withhold_reason(band, price)
+    if withheld:
+        return None, withheld
     price_value = None if not price else price.get("value")
     if price_value is None:
         return (
@@ -175,14 +243,24 @@ def _verdict(record: dict, price: dict | None, band: dict) -> tuple[str, str]:
 
 
 def _margin(record: dict, price: dict | None, band: dict) -> dict:
-    currency = record.get("currency") or "USD"
+    quote_currency = str((price or {}).get("currency") or record.get("currency") or "USD").strip().upper()
+    band_currency = str(band.get("currency") or record.get("currency") or "USD").strip().upper()
     price_value = None if not price else price.get("value")
     low = band.get("low")
     high = band.get("high")
+    withheld = withhold_reason(band, price)
     gap = None
-    if price_value is not None and low not in (None, 0):
+    if withheld:
+        status = "not comparable"
+        framing = withheld
+    elif price_value is not None and low not in (None, 0):
+        status = "comparable"
         gap = (float(low) - float(price_value)) / float(low)
-    if price_value is None:
+    else:
+        status = "not applicable"
+    if withheld:
+        framing = withheld
+    elif price_value is None:
         framing = (
             "No price is on the page, so a margin of safety cannot be described. "
             "The Owner's Manual treats that margin as the gap between estimated value and the price. "
@@ -195,28 +273,34 @@ def _margin(record: dict, price: dict | None, band: dict) -> dict:
         )
     elif gap is not None and gap >= 0.25:
         framing = (
-            f"The price of {_fmt_number(float(price_value), currency, 'money')} sits "
-            f"{gap * 100:.0f}% under the low end of {_fmt_number(float(low), currency, 'money')} "
-            f"to {_fmt_number(float(high), currency, 'money')}. "
+            f"The price of {_fmt_number(float(price_value), quote_currency, 'money')} sits "
+            f"{gap * 100:.0f}% under the low end of {_fmt_number(float(low), band_currency, 'money')} "
+            f"to {_fmt_number(float(high), band_currency, 'money')}. "
             "On this rough band, that is a wide gap. It is a reason to study the business, not a reason to buy."
         )
     elif gap is not None and gap >= 0:
         framing = (
-            f"The price of {_fmt_number(float(price_value), currency, 'money')} is under the low end "
-            f"of {_fmt_number(float(low), currency, 'money')}, but not by 25 percent. "
+            f"The price of {_fmt_number(float(price_value), quote_currency, 'money')} is under the low end "
+            f"of {_fmt_number(float(low), band_currency, 'money')}, but not by 25 percent. "
             "The cushion the Owner's Manual asks for is thin on this band."
         )
     else:
         framing = (
-            f"The price of {_fmt_number(float(price_value), currency, 'money')} is above the low end "
-            f"of {_fmt_number(float(low), currency, 'money')} to {_fmt_number(float(high), currency, 'money')}. "
+            f"The price of {_fmt_number(float(price_value), quote_currency, 'money')} is above the low end "
+            f"of {_fmt_number(float(low), band_currency, 'money')} to {_fmt_number(float(high), band_currency, 'money')}. "
             "On this no-growth sketch, the margin of safety is absent."
         )
     return {
+        "status": status,
+        "reason": withheld,
         "price": price_value,
+        "price_currency": None if not price else price.get("currency"),
         "price_provider": None if not price else price.get("provider"),
         "price_provider_label": None if not price else price.get("provider_label"),
-        "currency": currency,
+        "currency": quote_currency,
+        "band_currency": band_currency,
+        "share_basis": None if not price else price.get("share_basis"),
+        "band_share_basis": band.get("share_basis"),
         "low": low,
         "high": high,
         "gap_to_low": None if gap is None else round(gap, 4),
@@ -282,6 +366,9 @@ def _known_and_unknown(record: dict, price: dict | None, band: dict) -> tuple[li
     )
     if not price or price.get("value") is None:
         unknown.append("Today's price, so the margin of safety cannot be compared.")
+    withheld = withhold_reason(band, price)
+    if withheld:
+        unknown.append(withheld)
     for gap in (record.get("gaps") or [])[:4]:
         unknown.append(gap)
     return known, unknown

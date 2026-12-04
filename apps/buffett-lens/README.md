@@ -2,7 +2,7 @@
 
 A single-user study page for the [hft.md Warren Buffett pack](https://hft.md/warren-buffett). You type a ticker. The page loads multi-year figures and walks the 8-step checklist from that master prompt: circle of competence, the business, the moat, the numbers, management, price (an intrinsic-value range and a margin of safety), what can go wrong, and temperament.
 
-The verdict is one of **worth studying**, **wait for price**, or **too hard**. The range is a no-growth band computed in the app. Nothing here is a price target, a buy, or a sell. It is not investment advice, and it is not Warren Buffett. The letter notes are paraphrases with the year, linked to the Berkshire letter or the Owner's Manual.
+The verdict is one of **worth studying**, **wait for price**, or **too hard**. The range is a no-growth band computed in the app. The quote and the band stay on the page, each in its own currency. The verdict and the margin of safety are withheld when those currencies differ, or when the share basis (share class, ADR ratio, or shares-outstanding basis) is different or unconfirmed. The page does not convert one currency into the other. Nothing here is a price target, a buy, or a sell. It is not investment advice, and it is not Warren Buffett. The letter notes are paraphrases with the year, linked to the Berkshire letter or the Owner's Manual.
 
 Bookmark this demo came from: https://x.com/RitOnchain/status/2128140179294818775
 

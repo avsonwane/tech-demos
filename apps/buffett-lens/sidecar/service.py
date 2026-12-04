@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-from checklist import build_review
+from checklist import build_review, confirm_same_listing
 from fetchers import fetch_edgar_ticker, fetch_india_statements, fetch_yahoo_price, http_get_json
 from llm import narrate
 from prices import price_for
@@ -109,6 +109,7 @@ def analyze(
             ).strip()
             price = cached
 
+    confirm_same_listing(record, price)
     review = build_review(record, price)
     review = narrate(review, record, settings, http_post)
     return {
