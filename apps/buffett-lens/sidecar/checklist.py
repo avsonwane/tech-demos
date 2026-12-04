@@ -9,6 +9,7 @@ later and is not allowed to change these numbers or the verdict.
 from __future__ import annotations
 
 from letters import letters_for
+from money import format_amount
 from records import LISTED_SHARE, val
 
 STEP_ORDER = (
@@ -61,9 +62,7 @@ def _fmt_number(value: float, currency: str, unit: str) -> str:
         return f"{value * 100:.1f}%"
     if unit == "shares":
         return f"{_compact(value)} shares"
-    if abs(value) >= 1_000_000:
-        return f"{currency} {_compact(value)}"
-    return f"{currency} {value:,.2f}"
+    return format_amount(value, currency)
 
 
 def _compact(value: float) -> str:

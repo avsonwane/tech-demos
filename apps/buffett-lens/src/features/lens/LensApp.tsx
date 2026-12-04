@@ -5,9 +5,10 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
-import { analyze, fetchHealth } from "@/features/lens/api"
+import { CompareView } from "@/features/lens/CompareView"
+import { analyze, compareProviders, fetchHealth } from "@/features/lens/api"
 import { cell, fiscalLabel, formatFact, formatMoney, formatRange, rowSource, sourceLabel } from "@/features/lens/format"
-import type { Health, Study, YearRow } from "@/features/lens/types"
+import type { Comparison, Health, Study, YearRow } from "@/features/lens/types"
 
 const MARKETS = [
   { id: "auto", label: "Auto" },
@@ -34,6 +35,7 @@ export function LensApp() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [study, setStudy] = useState<Study | null>(null)
+  const [comparison, setComparison] = useState<Comparison | null>(null)
 
   useEffect(() => {
     void fetchHealth().then(setHealth)
@@ -44,11 +46,28 @@ export function LensApp() {
     setMarket(nextMarket)
     setLoading(true)
     setError(null)
+    setComparison(null)
     try {
       setStudy(await analyze(nextTicker, nextMarket, sample))
     } catch (err) {
       setStudy(null)
       setError(err instanceof Error ? err.message : "The study did not run.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function runCompare(nextTicker: string, nextMarket: typeof market, sample: boolean) {
+    setTicker(nextTicker)
+    setMarket(nextMarket)
+    setLoading(true)
+    setError(null)
+    setStudy(null)
+    try {
+      setComparison(await compareProviders(nextTicker, nextMarket, sample))
+    } catch (err) {
+      setComparison(null)
+      setError(err instanceof Error ? err.message : "The comparison did not run.")
     } finally {
       setLoading(false)
     }
@@ -123,6 +142,14 @@ export function LensApp() {
                 <Button type="submit" disabled={loading || ticker.trim() === ""}>
                   {loading ? "Reading the record…" : "Run checklist"}
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={loading || ticker.trim() === ""}
+                  onClick={() => void runCompare(ticker, market, false)}
+                >
+                  Compare Claude and Gemini
+                </Button>
                 <Button type="button" variant="outline" disabled={loading} onClick={() => void run("AAPL", "US", true)}>
                   Cached AAPL
                 </Button>
@@ -136,11 +163,7 @@ export function LensApp() {
                 </Button>
               </div>
             </form>
-            <p className="text-xs leading-5 text-muted-foreground">
-              {health
-                ? `Checklist voice: ${health.llm_configured ? "Claude, with the computed verdict kept" : "deterministic sample, no API key"}. Indian price provider: ${health.india_price_provider}.`
-                : "The study service starts with bun run dev."}
-            </p>
+            <p className="text-xs leading-5 text-muted-foreground">{health ? voiceLine(health) : "The study service starts with bun run dev."}</p>
           </CardContent>
         </Card>
 
@@ -151,9 +174,28 @@ export function LensApp() {
         ) : null}
 
         {study ? <StudyView study={study} /> : null}
+        {comparison ? (
+          <>
+            <CompareView study={comparison} />
+            <NumbersTable
+              years={comparison.fundamentals.years}
+              currency={comparison.fundamentals.currency}
+              gaps={comparison.fundamentals.gaps}
+            />
+          </>
+        ) : null}
       </main>
     </div>
   )
+}
+
+function voiceLine(health: Health): string {
+  const selected = health.chat_provider === "gemini" ? "Gemini" : "Claude"
+  const model = health.chat_model ? ` (${health.chat_model})` : ""
+  const voice = health.llm_configured
+    ? `${selected}${model}, with the computed verdict kept`
+    : `deterministic sample, ${selected} selected, no API key`
+  return `Checklist voice: ${voice}. Compare runs Claude and Gemini together. Indian price provider: ${health.india_price_provider}.`
 }
 
 const DISCLAIMER =

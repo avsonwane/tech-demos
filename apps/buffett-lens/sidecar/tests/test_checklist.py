@@ -170,6 +170,19 @@ def test_matching_currency_and_share_basis_still_produces_a_verdict():
     assert review["verdict"] == "wait for price"
 
 
+def test_inr_checklist_writes_crore_not_million_or_billion():
+    record = _company([1e11, 1.1e11, 1.2e11])
+    record["currency"] = "INR"
+    price = _price(500)
+    price["currency"] = "INR"
+    review = build_review(record, price)
+    text = " ".join(review["known"] + [step["assessment"] for step in review["steps"]])
+    assert "crore" in text or "lakh" in text
+    assert "billion" not in text.lower()
+    assert "million" not in text.lower()
+    assert review["verdict"] in {"worth studying", "wait for price", "too hard"}
+
+
 def test_share_basis_mismatch_withholds_verdict_and_margin():
     quote = _price(100)
     quote["share_basis"] = "adr"

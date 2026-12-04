@@ -8,8 +8,9 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from llm import DEFAULT_GEMINI_MODEL, DEFAULT_MODEL, chat_provider
 from redact import env_get
-from service import StudyError, analyze
+from service import StudyError, analyze, compare
 
 app = FastAPI(title="Buffett Lens", docs_url=None, redoc_url=None)
 
@@ -43,13 +44,34 @@ class AnalyzeIn(BaseModel):
 class Health(BaseModel):
     ok: bool = True
     llm_configured: bool = False
+    chat_provider: str = "anthropic"
+    chat_model: str = DEFAULT_MODEL
+    anthropic_configured: bool = False
+    gemini_configured: bool = False
     india_price_provider: str = "yahoo"
 
 
 @app.get("/api/health")
 def health() -> Health:
     provider = env_get(os.environ, "INDIA_PRICE_PROVIDER").lower() or "yahoo"
-    return Health(ok=True, llm_configured=bool(env_get(os.environ, "ANTHROPIC_API_KEY")), india_price_provider=provider)
+    chosen = chat_provider(os.environ)
+    anthropic_on = bool(env_get(os.environ, "ANTHROPIC_API_KEY"))
+    gemini_on = bool(env_get(os.environ, "GEMINI_API_KEY"))
+    if chosen == "gemini":
+        model = env_get(os.environ, "GEMINI_CHAT_MODEL") or DEFAULT_GEMINI_MODEL
+        configured = gemini_on
+    else:
+        model = env_get(os.environ, "ANTHROPIC_MODEL") or DEFAULT_MODEL
+        configured = anthropic_on
+    return Health(
+        ok=True,
+        llm_configured=configured,
+        chat_provider=chosen,
+        chat_model=model,
+        anthropic_configured=anthropic_on,
+        gemini_configured=gemini_on,
+        india_price_provider=provider,
+    )
 
 
 @app.get("/api/samples")
@@ -66,5 +88,13 @@ def samples() -> dict:
 def post_analyze(body: AnalyzeIn) -> dict:
     try:
         return analyze(body.ticker, body.market, body.sample)
+    except StudyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/compare")
+def post_compare(body: AnalyzeIn) -> dict:
+    try:
+        return compare(body.ticker, body.market, body.sample)
     except StudyError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
