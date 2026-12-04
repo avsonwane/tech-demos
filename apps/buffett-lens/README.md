@@ -36,6 +36,8 @@ The page is http://127.0.0.1:5175. The API is http://127.0.0.1:8011. Vite proxie
 
 `CHAT_PROVIDER` is `anthropic` (the default, so an existing `.env` with only `ANTHROPIC_API_KEY` behaves as before) or `gemini`. Gemini defaults to `gemini-4-carbon`, the current top-tier model on the [Gemini models page](https://ai.google.dev/gemini-api/docs/models). Set `GEMINI_CHAT_MODEL=gemini-3.8-flash` for the cheaper Flash-tier model. **Compare Claude and Gemini** runs the same computed numbers through both providers and shows the paragraphs side by side, with latency and token counts when the host returns them. The verdict and the band are computed once. If one call fails, that column shows the error and the other column stays.
 
+Claude is asked for the checklist through a tool call, and Gemini is asked through JSON mode with a response schema. Output room is 8192 tokens, and Gemini thinking is set to low so thinking tokens do not eat that room. A fenced or slightly messy reply is parsed once, then retried once. If it still fails, the page names the provider and a short reason, such as `Gemini: reply truncated (MAX_TOKENS)` or `Claude: missing step 5`, and the sidecar prints the redacted detail. A sentence that tells the reader to buy or names a price target is dropped. The rest of the checklist is kept. The computed verdict is never replaced.
+
 Copy `.env.example` to `.env` for a live narration or an Indian broker price. The keys and the tokens are not printed or logged.
 
 ```bash
