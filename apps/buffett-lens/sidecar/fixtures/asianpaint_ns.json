@@ -1,0 +1,432 @@
+{
+  "label": "Cached sample pulled from Yahoo Finance annual statements for ASIANPAINT.NS on 2026-12-04. Not a live call when the page loads this file.",
+  "fundamentals": {
+    "ticker": "ASIANPAINT.NS",
+    "name": "ASIAN PAINTS LIMITED",
+    "market": "IN",
+    "currency": "INR",
+    "fiscal_year_end_month": 3,
+    "statement_source": "yahoo-finance",
+    "statement_label": "Yahoo Finance",
+    "statement_note": "Annual income, balance sheet, and cash flow from Yahoo Finance via yfinance. Unofficial. Figures are in INR. Indian fiscal years usually end in March. A missing line stays missing.",
+    "years": [
+      {
+        "fy": 2023,
+        "period_end": "2023-03-31",
+        "revenue": {
+          "value": 343887100000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_income": {
+          "value": 54860600000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "net_income": {
+          "value": 41064500000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "depreciation": {
+          "value": 8580200000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "equity": {
+          "value": 159922300000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "debt": {
+          "value": 19326200000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "cash": {
+          "value": 5231000000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_cash_flow": {
+          "value": 41934300000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "capex": {
+          "value": 14456100000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "shares": {
+          "value": 958840131.0,
+          "source": "yahoo-finance",
+          "unit": "shares"
+        },
+        "tax": {
+          "value": 14935000000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_margin": {
+          "value": 0.15953084602475637,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.11941273749436952,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "ending equity",
+        "roe": {
+          "value": 0.25677782273016336,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 27478200000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "maintenance_capex": {
+          "value": 8580200000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "owner_earnings": {
+          "value": 41064500000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 42.82726460058856,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "tax_rate_basis": "25% India stand-in",
+        "roic": {
+          "value": 0.23644432312842098,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      },
+      {
+        "fy": 2024,
+        "period_end": "2024-03-31",
+        "revenue": {
+          "value": 353954200000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_income": {
+          "value": 67619800000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "net_income": {
+          "value": 54602300000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "depreciation": {
+          "value": 8530000000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "equity": {
+          "value": 187283000000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "debt": {
+          "value": 24743800000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "cash": {
+          "value": 8293400000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_cash_flow": {
+          "value": 61036000000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "capex": {
+          "value": 24960800000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "shares": {
+          "value": 958842215.0,
+          "source": "yahoo-finance",
+          "unit": "shares"
+        },
+        "tax": {
+          "value": 17900800000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_margin": {
+          "value": 0.19104110079778683,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.1542637437272958,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "average equity",
+        "roe": {
+          "value": 0.3145245766697686,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 36075200000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "maintenance_capex": {
+          "value": 8530000000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "owner_earnings": {
+          "value": 54602300000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 56.946074281887974,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "tax_rate_basis": "25% India stand-in",
+        "roic": {
+          "value": 0.24892751998445026,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      },
+      {
+        "fy": 2025,
+        "period_end": "2025-03-31",
+        "revenue": {
+          "value": 338151700000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_income": {
+          "value": 49877100000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "net_income": {
+          "value": 36672300000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "depreciation": {
+          "value": 10263400000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "equity": {
+          "value": 193998100000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "debt": {
+          "value": 22902900000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "cash": {
+          "value": 4446500000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_cash_flow": {
+          "value": 44239600000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "capex": {
+          "value": 18300700000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "shares": {
+          "value": 958743124.0,
+          "source": "yahoo-finance",
+          "unit": "shares"
+        },
+        "tax": {
+          "value": 13933600000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_margin": {
+          "value": 0.14749918453759067,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.10844925517156945,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "average equity",
+        "roe": {
+          "value": 0.19236358686543864,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 25938900000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "maintenance_capex": {
+          "value": 10263400000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "owner_earnings": {
+          "value": 36672300000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 38.25039166591196,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "tax_rate_basis": "25% India stand-in",
+        "roic": {
+          "value": 0.17607452419223882,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      },
+      {
+        "fy": 2026,
+        "period_end": "2026-03-31",
+        "revenue": {
+          "value": 355409000000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_income": {
+          "value": 56071900000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "net_income": {
+          "value": 43253500000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "depreciation": {
+          "value": 12288500000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "equity": {
+          "value": 213715900000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "debt": {
+          "value": 39289300000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "cash": {
+          "value": 6728300000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_cash_flow": {
+          "value": 70881800000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "capex": {
+          "value": 14873200000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "shares": {
+          "value": 958644295.0,
+          "source": "yahoo-finance",
+          "unit": "shares"
+        },
+        "tax": {
+          "value": 16087500000.0,
+          "source": "yahoo-finance",
+          "unit": "INR"
+        },
+        "operating_margin": {
+          "value": 0.15776724843771542,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.12170063222934703,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "average equity",
+        "roe": {
+          "value": 0.2121756917839466,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 56008600000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "maintenance_capex": {
+          "value": 12288500000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "owner_earnings": {
+          "value": 43253500000.0,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 45.11944652004631,
+          "source": "computed",
+          "unit": "INR"
+        },
+        "tax_rate_basis": "25% India stand-in",
+        "roic": {
+          "value": 0.17075870696764495,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      }
+    ],
+    "gaps": []
+  },
+  "price": {
+    "value": 2608.0,
+    "currency": "INR",
+    "provider": "yahoo",
+    "provider_label": "Yahoo Finance",
+    "as_of": "2026-12-04",
+    "note": "Cached with the sample on 2026-12-04. Not a live quote."
+  }
+}

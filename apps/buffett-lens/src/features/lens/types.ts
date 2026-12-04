@@ -1,0 +1,104 @@
+export type Fact = {
+  value: number
+  source: string
+  unit: string
+}
+
+export type YearRow = {
+  fy: number
+  period_end: string | null
+  roe_basis?: string
+  owner_earnings_note?: string
+  tax_rate_basis?: string
+} & Record<string, Fact | number | string | null | undefined>
+
+export type Fundamentals = {
+  ticker: string
+  name: string
+  market: "US" | "IN"
+  currency: string
+  fiscal_year_end_month: number | null
+  statement_source: string
+  statement_label: string
+  statement_note: string
+  years: YearRow[]
+  gaps: string[]
+}
+
+export type PriceQuote = {
+  value: number | null
+  currency: string
+  provider: string
+  provider_label: string
+  as_of: string | null
+  note: string
+}
+
+export type LetterNote = {
+  year: number
+  work: string
+  url: string
+  paraphrase: string
+}
+
+export type Step = {
+  id: string
+  n: number
+  title: string
+  assessment: string
+  letters: LetterNote[]
+}
+
+export type Review = {
+  mode: "sample" | "llm"
+  mode_label: string
+  mode_note: string
+  model: string | null
+  verdict: "worth studying" | "wait for price" | "too hard"
+  verdict_reason: string
+  known: string[]
+  unknown: string[]
+  next_question: string
+  intrinsic_value_range: {
+    low: number | null
+    high: number | null
+    currency: string
+    per: string
+    method: string
+    multiple_low: number | null
+    multiple_high: number | null
+    owner_earnings_per_share: number | null
+    years_used: number[]
+    note: string
+  }
+  margin_of_safety: {
+    price: number | null
+    price_provider: string | null
+    price_provider_label: string | null
+    currency: string
+    low: number | null
+    high: number | null
+    gap_to_low: number | null
+    framing: string
+  }
+  steps: Step[]
+  disclaimer: string
+  index_fund_note: string
+  source: { title: string; url: string; bookmark: string }
+}
+
+export type Study = {
+  ticker: string
+  market: "US" | "IN"
+  origin: "live" | "cached-sample"
+  origin_note: string
+  fundamentals: Fundamentals
+  price: PriceQuote
+  review: Review
+}
+
+export type Health = {
+  ok: boolean
+  llm_configured: boolean
+  india_price_provider: string
+}

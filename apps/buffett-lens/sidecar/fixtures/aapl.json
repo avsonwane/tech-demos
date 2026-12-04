@@ -1,0 +1,666 @@
+{
+  "label": "Cached sample pulled from SEC EDGAR companyfacts on 2026-12-04. Not a live call when the page loads this file.",
+  "fundamentals": {
+    "ticker": "AAPL",
+    "name": "Apple Inc.",
+    "market": "US",
+    "currency": "USD",
+    "fiscal_year_end_month": 9,
+    "statement_source": "sec-edgar",
+    "statement_label": "SEC EDGAR",
+    "statement_note": "Annual 10-K figures from the SEC companyfacts XBRL feed. Tags differ by filer. A missing line stays missing.",
+    "years": [
+      {
+        "fy": 2021,
+        "period_end": "2021-09-25",
+        "revenue": {
+          "value": 365817000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_income": {
+          "value": 108949000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "net_income": {
+          "value": 94680000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "depreciation": {
+          "value": 11284000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "equity": {
+          "value": 63090000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "cash": {
+          "value": 34940000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_cash_flow": {
+          "value": 104038000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "capex": {
+          "value": 11085000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "shares": {
+          "value": 16864919000.0,
+          "source": "sec-edgar",
+          "unit": "shares"
+        },
+        "pretax_income": {
+          "value": 109207000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "tax": {
+          "value": 14527000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "debt": {
+          "value": 118719000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_margin": {
+          "value": 0.29782377527561593,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.2588179335569424,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "ending equity",
+        "roe": {
+          "value": 1.5007132667617689,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 92953000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "maintenance_capex": {
+          "value": 11085000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings": {
+          "value": 94879000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 5.625820082503806,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "tax_rate_basis": "tax provision \u00f7 pretax income",
+        "roic": {
+          "value": 0.6431331311098852,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      },
+      {
+        "fy": 2022,
+        "period_end": "2022-09-24",
+        "revenue": {
+          "value": 394328000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_income": {
+          "value": 119437000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "net_income": {
+          "value": 99803000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "depreciation": {
+          "value": 11104000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "equity": {
+          "value": 50672000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "cash": {
+          "value": 23646000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_cash_flow": {
+          "value": 122151000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "capex": {
+          "value": 10708000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "shares": {
+          "value": 16325819000.0,
+          "source": "sec-edgar",
+          "unit": "shares"
+        },
+        "pretax_income": {
+          "value": 119103000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "tax": {
+          "value": 19300000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "debt": {
+          "value": 110087000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_margin": {
+          "value": 0.30288744395528594,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.2530964070519973,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "average equity",
+        "roe": {
+          "value": 1.7545929220653644,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 111443000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "maintenance_capex": {
+          "value": 10708000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings": {
+          "value": 100199000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 6.137456258702856,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "tax_rate_basis": "tax provision \u00f7 pretax income",
+        "roic": {
+          "value": 0.7299298906593394,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      },
+      {
+        "fy": 2023,
+        "period_end": "2023-09-30",
+        "revenue": {
+          "value": 383285000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_income": {
+          "value": 114301000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "net_income": {
+          "value": 96995000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "depreciation": {
+          "value": 11519000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "equity": {
+          "value": 62146000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "cash": {
+          "value": 29965000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_cash_flow": {
+          "value": 110543000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "capex": {
+          "value": 10959000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "shares": {
+          "value": 15812547000.0,
+          "source": "sec-edgar",
+          "unit": "shares"
+        },
+        "pretax_income": {
+          "value": 113736000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "tax": {
+          "value": 16741000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "debt": {
+          "value": 105103000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_margin": {
+          "value": 0.2982141226502472,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.2530623426432028,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "average equity",
+        "roe": {
+          "value": 1.7194951160275842,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 99584000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "maintenance_capex": {
+          "value": 10959000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings": {
+          "value": 97555000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 6.169467828301158,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "tax_rate_basis": "tax provision \u00f7 pretax income",
+        "roic": {
+          "value": 0.7100378533959645,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      },
+      {
+        "fy": 2024,
+        "period_end": "2024-09-28",
+        "revenue": {
+          "value": 391035000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_income": {
+          "value": 123216000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "net_income": {
+          "value": 93736000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "depreciation": {
+          "value": 11445000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "equity": {
+          "value": 56950000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "cash": {
+          "value": 29943000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_cash_flow": {
+          "value": 118254000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "capex": {
+          "value": 9447000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "shares": {
+          "value": 15408095000.0,
+          "source": "sec-edgar",
+          "unit": "shares"
+        },
+        "pretax_income": {
+          "value": 123485000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "tax": {
+          "value": 29749000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "debt": {
+          "value": 96662000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_margin": {
+          "value": 0.31510222870075566,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.23971255769943867,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "average equity",
+        "roe": {
+          "value": 1.5741250755692886,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 108807000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "maintenance_capex": {
+          "value": 9447000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings": {
+          "value": 95734000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 6.213227527478251,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "tax_rate_basis": "tax provision \u00f7 pretax income",
+        "roic": {
+          "value": 0.7563076056901218,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      },
+      {
+        "fy": 2025,
+        "period_end": "2025-09-27",
+        "revenue": {
+          "value": 416161000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_income": {
+          "value": 133050000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "net_income": {
+          "value": 112010000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "depreciation": {
+          "value": 11698000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "equity": {
+          "value": 73733000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "cash": {
+          "value": 35934000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_cash_flow": {
+          "value": 111482000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "capex": {
+          "value": 12715000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "shares": {
+          "value": 15004697000.0,
+          "source": "sec-edgar",
+          "unit": "shares"
+        },
+        "pretax_income": {
+          "value": 132729000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "tax": {
+          "value": 20719000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "debt": {
+          "value": 90678000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_margin": {
+          "value": 0.31970799762591884,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.2691506412181824,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "average equity",
+        "roe": {
+          "value": 1.7142244974480232,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 98767000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "maintenance_capex": {
+          "value": 11698000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings": {
+          "value": 112010000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 7.464995794316939,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "tax_rate_basis": "tax provision \u00f7 pretax income",
+        "roic": {
+          "value": 0.8739376845077544,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      },
+      {
+        "fy": 2026,
+        "period_end": "2026-09-26",
+        "revenue": {
+          "value": 478834000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_income": {
+          "value": 158063000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "net_income": {
+          "value": 132175000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "depreciation": {
+          "value": 13423000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "equity": {
+          "value": 112093000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "cash": {
+          "value": 36305000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_cash_flow": {
+          "value": 145097000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "capex": {
+          "value": 9041000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "shares": {
+          "value": 14720306000.0,
+          "source": "sec-edgar",
+          "unit": "shares"
+        },
+        "pretax_income": {
+          "value": 159237000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "tax": {
+          "value": 27062000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "debt": {
+          "value": 78114000000.0,
+          "source": "sec-edgar",
+          "unit": "USD"
+        },
+        "operating_margin": {
+          "value": 0.3300997840587761,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "net_margin": {
+          "value": 0.27603511864236874,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "roe_basis": "average equity",
+        "roe": {
+          "value": 1.4225673479491567,
+          "source": "computed",
+          "unit": "ratio"
+        },
+        "free_cash_flow": {
+          "value": 136056000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "maintenance_capex": {
+          "value": 9041000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings": {
+          "value": 136557000000.0,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "owner_earnings_note": "Maintenance capex is estimated as the lesser of depreciation and total capital spending. The 1986 letter wants the spending required to hold competitive position and unit volume, which the statements do not isolate.",
+        "owner_earnings_per_share": {
+          "value": 9.276777262646577,
+          "source": "computed",
+          "unit": "USD"
+        },
+        "tax_rate_basis": "tax provision \u00f7 pretax income",
+        "roic": {
+          "value": 0.8524939174322761,
+          "source": "computed",
+          "unit": "ratio"
+        }
+      }
+    ],
+    "gaps": []
+  },
+  "price": {
+    "value": 346.8500061035156,
+    "currency": "USD",
+    "provider": "yahoo",
+    "provider_label": "Yahoo Finance",
+    "as_of": "2026-12-04",
+    "note": "Cached with the sample on 2026-12-04. Not a live quote."
+  }
+}
