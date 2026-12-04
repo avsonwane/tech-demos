@@ -1,11 +1,15 @@
 """SEC EDGAR companyfacts (XBRL) → the shared fundamentals schema.
 
-Annual rows are 10-K and 10-K/A facts with fp == FY. When a year is filed
-more than once, the latest `filed` date wins. The first tag in each list
-that has a year supplies that year; later tags only fill holes.
+Annual rows are 10-K and 10-K/A facts with fp == FY. A fact is keyed by its
+period `end`, not by `fy`: every comparative column in one 10-K shares that
+filing's fiscal year. When `start` is present, the span must be about a year
+so a short stub labeled FY is dropped. The latest `filed` date wins for an
+end date. The first tag in each list that has a period supplies it.
 """
 
 from __future__ import annotations
+
+from datetime import date
 
 from records import add_gap, blank_record, fact
 
@@ -48,26 +52,58 @@ TAX_TAGS = ("IncomeTaxExpenseBenefit",)
 DEBT_NONCURRENT = ("LongTermDebtNoncurrent",)
 DEBT_CURRENT = ("DebtCurrent", "LongTermDebtCurrent")
 DEBT_TOTAL = ("LongTermDebt",)
+DEBT_PAPER = ("CommercialPaper", "ShortTermBorrowings")
 
 ANNUAL_FORMS = {"10-K", "10-K/A"}
 SOURCE = "sec-edgar"
 MAX_YEARS = 6
 
 
+def _full_year(row: dict) -> bool:
+    """Keep instant facts, and flow facts whose span is about one year."""
+
+    start = row.get("start")
+    end = row.get("end")
+    if not isinstance(end, str) or len(end) < 10:
+        return False
+    if not isinstance(start, str) or len(start) < 10:
+        return True
+    try:
+        span = (date.fromisoformat(end[:10]) - date.fromisoformat(start[:10])).days
+    except ValueError:
+        return False
+    return 300 <= span <= 400
+
+
+def _year_ending(end: str) -> int | None:
+    try:
+        return date.fromisoformat(end[:10]).year
+    except ValueError:
+        return None
+
+
 def _annual_rows(payload: dict, tag: str, unit: str) -> dict[int, dict]:
     node = payload.get("facts", {}).get("us-gaap", {}).get(tag, {})
     rows = node.get("units", {}).get(unit, [])
-    chosen: dict[int, dict] = {}
+    chosen: dict[str, dict] = {}
     for row in rows:
         if row.get("fp") != "FY" or row.get("form") not in ANNUAL_FORMS:
             continue
-        fy = row.get("fy")
-        if not isinstance(fy, int) or "val" not in row:
+        if "val" not in row or not _full_year(row):
             continue
-        current = chosen.get(fy)
+        end = str(row.get("end"))[:10]
+        current = chosen.get(end)
         if current is None or str(row.get("filed") or "") >= str(current.get("filed") or ""):
-            chosen[fy] = row
-    return chosen
+            chosen[end] = row
+    by_year: dict[int, dict] = {}
+    for end, row in chosen.items():
+        year = _year_ending(end)
+        if year is None:
+            continue
+        current = by_year.get(year)
+        if current is None or end >= str(current.get("end"))[:10]:
+            by_year[year] = row
+    return by_year
 
 
 def _merge(payload: dict, tags: tuple[str, ...], unit: str) -> tuple[dict[int, float], dict[int, str | None]]:
@@ -83,30 +119,35 @@ def _merge(payload: dict, tags: tuple[str, ...], unit: str) -> tuple[dict[int, f
 
 
 def _debt(payload: dict) -> tuple[dict[int, float], dict[int, str | None]]:
-    """Prefer noncurrent + current. Fall back to a single long-term total.
+    """Term debt plus commercial paper.
 
-    Adding DebtCurrent on top of LongTermDebt would double-count when the
-    total tag already includes the current portion.
+    LongTermDebt already includes the current portion, so it is not added to
+    DebtCurrent. Commercial paper sits outside that tag.
     """
 
     noncurrent, noncurrent_end = _merge(payload, DEBT_NONCURRENT, MONEY)
     current, current_end = _merge(payload, DEBT_CURRENT, MONEY)
     total, total_end = _merge(payload, DEBT_TOTAL, MONEY)
+    paper, paper_end = _merge(payload, DEBT_PAPER, MONEY)
     values: dict[int, float] = {}
     ends: dict[int, str | None] = {}
-    for fy in set(noncurrent) | set(current) | set(total):
-        if fy in noncurrent and fy in current:
-            values[fy] = noncurrent[fy] + current[fy]
+    for fy in set(noncurrent) | set(current) | set(total) | set(paper):
+        extra = paper.get(fy, 0.0)
+        if fy in total:
+            values[fy] = total[fy] + extra
+            ends[fy] = total_end.get(fy) or paper_end.get(fy)
+        elif fy in noncurrent and fy in current:
+            values[fy] = noncurrent[fy] + current[fy] + extra
             ends[fy] = noncurrent_end.get(fy) or current_end.get(fy)
         elif fy in noncurrent:
-            values[fy] = noncurrent[fy]
+            values[fy] = noncurrent[fy] + extra
             ends[fy] = noncurrent_end.get(fy)
-        elif fy in total:
-            values[fy] = total[fy]
-            ends[fy] = total_end.get(fy)
         elif fy in current:
-            values[fy] = current[fy]
+            values[fy] = current[fy] + extra
             ends[fy] = current_end.get(fy)
+        else:
+            values[fy] = extra
+            ends[fy] = paper_end.get(fy)
     return values, ends
 
 

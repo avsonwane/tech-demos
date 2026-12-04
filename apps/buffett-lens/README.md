@@ -9,7 +9,7 @@ Bookmark this demo came from: https://x.com/RitOnchain/status/212814017929481877
 ## Markets
 
 - **US.** Annual 10-K figures from the SEC EDGAR `companyfacts` API. No key. Requests send a descriptive `User-Agent`.
-- **India.** Annual statements from Yahoo Finance via `yfinance` for `.NS` and `.BO` tickers, in INR, usually a March year-end. Yahoo is unofficial and delayed, and some lines are missing. Each number is badged with its source, and gaps are listed.
+- **India.** Annual statements from Yahoo Finance via `yfinance` for `.NS` and `.BO` tickers, in the currency Yahoo reports, usually a March year-end. Yahoo is unofficial and delayed, its terms restrict automated collection, and some lines are missing. This is a local study page. Each number is badged with its source, and gaps are listed.
 
 There is no free Indian equivalent of EDGAR. BSE and NSE XBRL filings, and an uploaded annual report, would be closer to the primary document. They are not wired up. See `PLAN.md`.
 

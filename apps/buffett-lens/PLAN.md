@@ -8,7 +8,7 @@ A single-user study page: type a US or Indian ticker, read multi-year fundamenta
 
 - One page. Ticker box accepts `AAPL`, `RELIANCE.NS`, `TCS.BO`. A market control (Auto / US / India) appends `.NS` when India is selected and the symbol has no suffix. `.NS` and `.BO` always mean India.
 - The page loads a normalized record: several years of revenue, operating and net margins, ROE, ROIC, debt, cash, free cash flow, share count, and owner earnings. Every figure carries a source. Missing inputs stay missing and are listed as gaps.
-- US statements come from the SEC EDGAR `companyfacts` XBRL API (no key). The request sends a descriptive `User-Agent`. Annual figures are `10-K` / `10-K/A` facts with `fp == FY`, one row per fiscal year, latest filing wins.
+- US statements come from the SEC EDGAR `companyfacts` XBRL API (no key). The request sends a descriptive `User-Agent`. Annual figures are `10-K` / `10-K/A` facts with `fp == FY`, one row per period-end date, latest filing wins. The `fy` field is the filing's fiscal year, so comparative columns in one 10-K share it; the column year is the year of `end`. A flow fact is kept only when its span is about a year.
 - India statements come from Yahoo Finance through `yfinance` (`.NS` / `.BO`). There is no free EDGAR equivalent. Currency is INR. The usual fiscal year ends in March; the year label is the period-end date. Yahoo is unofficial and delayed, line items differ by company, and ROIC and owner earnings are computed here, not copied from a vendor field.
 - Current price is separate from the statements. US prices come from Yahoo. Indian prices come from Yahoo unless `INDIA_PRICE_PROVIDER` is `fyers`, `kite`, or `breeze` and that provider’s variables are set. A missing key, a `.BO` name when Breeze is selected (Breeze’s docs cover NSE, not BSE), or any provider error falls back to the Yahoo price. The page names the provider that supplied the price.
 - The checklist follows the [hft.md Warren Buffett master prompt](https://hft.md/warren-buffett), in order: circle of competence, the business, the moat, the numbers, management, price (intrinsic-value range and margin of safety), what can go wrong, temperament. Verdict is one of `worth studying`, `wait for price`, `too hard`.
@@ -40,7 +40,7 @@ Accounts, portfolios, orders, brokers’ order APIs, price targets, buy/sell but
 
 ## India data choice
 
-Yahoo Finance via `yfinance` is the statement source. It needs no key, it already speaks `.NS` and `.BO`, and it returns annual income, balance sheet, and cash flow. The tradeoff is that Yahoo is not the exchange and not the annual report. A blocked or empty table is a failed fetch, and the page says so.
+Yahoo Finance via `yfinance` is the statement source. It needs no key, it already speaks `.NS` and `.BO`, and it returns annual income, balance sheet, and cash flow. The tradeoff is that Yahoo is not the exchange and not the annual report. Yahoo's terms restrict automated collection, so this is a local study page for a few tickers, not a data product. A blocked or empty table is a failed fetch, and the page says so.
 
 Not used for statements:
 

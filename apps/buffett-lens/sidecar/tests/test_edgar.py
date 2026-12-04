@@ -2,8 +2,8 @@ from edgar import normalize_edgar
 from ratios import enrich
 
 
-def _row(fy, val, filed, form="10-K", fp="FY", end=None):
-    return {
+def _row(fy, val, filed, form="10-K", fp="FY", end=None, start=None):
+    row = {
         "fy": fy,
         "fp": fp,
         "form": form,
@@ -13,6 +13,9 @@ def _row(fy, val, filed, form="10-K", fp="FY", end=None):
         "accn": "0001",
         "frame": f"CY{fy}",
     }
+    if start:
+        row["start"] = start
+    return row
 
 
 def _facts(tags):
@@ -76,6 +79,19 @@ def test_ignores_quarterly_and_prefers_amended_10k():
     assert record["years"][0]["debt"]["value"] == 25
 
 
+def test_comparative_columns_stay_separate_and_short_stubs_drop():
+    tags = _full_tags([2024, 2025, 2026])
+    tags["RevenueFromContractWithCustomerExcludingAssessedTax"] = [
+        _row(2026, 100, "2026-11-03", end="2024-09-28", start="2023-10-01"),
+        _row(2026, 110, "2026-11-03", end="2025-09-27", start="2024-09-29"),
+        _row(2026, 120, "2026-11-03", end="2026-09-26", start="2025-09-28"),
+        _row(2026, 999, "2026-11-03", end="2026-09-26", start="2026-07-01"),
+    ]
+    record = normalize_edgar(_facts(tags), "AAPL")
+    revenues = {year["fy"]: year["revenue"]["value"] for year in record["years"]}
+    assert revenues == {2024: 100, 2025: 110, 2026: 120}
+
+
 def test_revenue_tag_fallback_and_long_term_debt_is_not_double_counted():
     tags = _full_tags([2022])
     del tags["RevenueFromContractWithCustomerExcludingAssessedTax"]
@@ -84,10 +100,11 @@ def test_revenue_tag_fallback_and_long_term_debt_is_not_double_counted():
     del tags["DebtCurrent"]
     tags["LongTermDebt"] = [_row(2022, 40, "2022-11-01")]
     tags["DebtCurrent"] = [_row(2022, 9, "2022-11-01")]
+    tags["CommercialPaper"] = [_row(2022, 3, "2022-11-01")]
     record = normalize_edgar(_facts(tags), "exm")
     assert record["ticker"] == "EXM"
     assert record["years"][0]["revenue"]["value"] == 50
-    assert record["years"][0]["debt"]["value"] == 40
+    assert record["years"][0]["debt"]["value"] == 43
 
 
 def test_owner_earnings_and_a_gap_when_depreciation_is_absent():

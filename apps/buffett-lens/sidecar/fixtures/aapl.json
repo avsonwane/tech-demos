@@ -69,7 +69,7 @@
           "unit": "USD"
         },
         "debt": {
-          "value": 118719000000.0,
+          "value": 124719000000.0,
           "source": "sec-edgar",
           "unit": "USD"
         },
@@ -112,7 +112,7 @@
         },
         "tax_rate_basis": "tax provision \u00f7 pretax income",
         "roic": {
-          "value": 0.6431331311098852,
+          "value": 0.6178906111309536,
           "source": "computed",
           "unit": "ratio"
         }
@@ -176,7 +176,7 @@
           "unit": "USD"
         },
         "debt": {
-          "value": 110087000000.0,
+          "value": 120069000000.0,
           "source": "sec-edgar",
           "unit": "USD"
         },
@@ -219,7 +219,7 @@
         },
         "tax_rate_basis": "tax provision \u00f7 pretax income",
         "roic": {
-          "value": 0.7299298906593394,
+          "value": 0.6803961868042695,
           "source": "computed",
           "unit": "ratio"
         }
@@ -283,7 +283,7 @@
           "unit": "USD"
         },
         "debt": {
-          "value": 105103000000.0,
+          "value": 111088000000.0,
           "source": "sec-edgar",
           "unit": "USD"
         },
@@ -326,7 +326,7 @@
         },
         "tax_rate_basis": "tax provision \u00f7 pretax income",
         "roic": {
-          "value": 0.7100378533959645,
+          "value": 0.6803763316950044,
           "source": "computed",
           "unit": "ratio"
         }
@@ -390,7 +390,7 @@
           "unit": "USD"
         },
         "debt": {
-          "value": 96662000000.0,
+          "value": 106629000000.0,
           "source": "sec-edgar",
           "unit": "USD"
         },
@@ -433,7 +433,7 @@
         },
         "tax_rate_basis": "tax provision \u00f7 pretax income",
         "roic": {
-          "value": 0.7563076056901218,
+          "value": 0.6998997671891681,
           "source": "computed",
           "unit": "ratio"
         }
@@ -497,7 +497,7 @@
           "unit": "USD"
         },
         "debt": {
-          "value": 90678000000.0,
+          "value": 98657000000.0,
           "source": "sec-edgar",
           "unit": "USD"
         },
@@ -540,7 +540,7 @@
         },
         "tax_rate_basis": "tax provision \u00f7 pretax income",
         "roic": {
-          "value": 0.8739376845077544,
+          "value": 0.8228358730470098,
           "source": "computed",
           "unit": "ratio"
         }
@@ -604,7 +604,7 @@
           "unit": "USD"
         },
         "debt": {
-          "value": 78114000000.0,
+          "value": 80111000000.0,
           "source": "sec-edgar",
           "unit": "USD"
         },
@@ -647,7 +647,7 @@
         },
         "tax_rate_basis": "tax provision \u00f7 pretax income",
         "roic": {
-          "value": 0.8524939174322761,
+          "value": 0.841573832293101,
           "source": "computed",
           "unit": "ratio"
         }
