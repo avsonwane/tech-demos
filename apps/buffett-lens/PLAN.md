@@ -96,6 +96,12 @@ apps/buffett-lens/
 
 Pytest covers EDGAR normalization, India normalization, the checklist output shape and the three verdicts, and price-provider selection with mocked HTTP (including fallback and redaction). No test calls an LLM, EDGAR, Yahoo, or a broker. No git hooks: the repo has no hook runner.
 
+## Compare Claude and Gemini
+
+`CHAT_PROVIDER` selects who writes the checklist paragraphs. The default is Anthropic, so a setup that only has `ANTHROPIC_API_KEY` does not change. Gemini is optional (`GEMINI_API_KEY`, `GEMINI_CHAT_MODEL`). The default Gemini model is `gemini-4-carbon`, the current top tier on the Gemini models page. `gemini-3.8-flash` is the cheaper Flash-tier option documented there. Compare runs both calls in parallel on one computed study. The verdict, the owner-earnings band, and the currency/share-basis check are copied onto both sides. Only the paragraphs can differ. A failed call is shown as that side's error.
+
+INR display uses lakh and crore, including lakh crore at 10^12 (₹2.5 lakh crore, not 2,50,000 crore). USD stays on million and billion. The model prompt says the same when the statements are in INR.
+
 ## Deferred
 
 - Discounted-cash cases with a growth rate the user types. The band stays no-growth so the app does not smuggle a forecast into a target.
@@ -104,3 +110,4 @@ Pytest covers EDGAR normalization, India normalization, the checklist output sha
 - A Breeze symbol master. Unknown codes fall back to Yahoo.
 - Reading management candor from the letter to shareholders. The filings extract has no prose, so candor stays in “what we don’t know.”
 - Token-by-token streaming of the model reply.
+- A dollar estimate of the model call. The page shows tokens and latency only.

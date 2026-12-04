@@ -108,5 +108,49 @@ export type Study = {
 export type Health = {
   ok: boolean
   llm_configured: boolean
+  chat_provider?: "anthropic" | "gemini"
+  chat_model?: string
+  anthropic_configured?: boolean
+  gemini_configured?: boolean
   india_price_provider: string
+}
+
+export type TokenUse = {
+  input_tokens: number | null
+  output_tokens: number | null
+  total_tokens?: number | null
+}
+
+export type CompareSide = {
+  ok: boolean
+  error: string | null
+  latency_ms: number | null
+  usage: TokenUse | null
+  model: string | null
+  mode: string | null
+  mode_label: string | null
+  mode_note: string | null
+  review: Review | null
+}
+
+export type Comparison = {
+  ticker: string
+  market: "US" | "IN"
+  origin: "live" | "cached-sample"
+  origin_note: string
+  fundamentals: Fundamentals
+  price: PriceQuote
+  shared: {
+    verdict: Review["verdict"]
+    verdict_reason: string
+    intrinsic_value_range: Review["intrinsic_value_range"]
+    margin_of_safety: Review["margin_of_safety"]
+    disclaimer: string
+    steps?: Step[]
+  }
+  anthropic: CompareSide
+  gemini: CompareSide
+  differences: { id: string; title: string }[]
+  verdict_comparison: { shared: Review["verdict"]; differs: boolean; note: string }
+  comparison_note: string
 }

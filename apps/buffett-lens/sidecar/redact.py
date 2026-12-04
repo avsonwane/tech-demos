@@ -4,6 +4,7 @@ from __future__ import annotations
 
 SECRET_KEYS = (
     "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
     "FYERS_APP_ID",
     "FYERS_ACCESS_TOKEN",
     "KITE_API_KEY",
