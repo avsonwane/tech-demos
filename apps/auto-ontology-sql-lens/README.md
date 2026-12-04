@@ -45,7 +45,13 @@ bun install && bun run dev
 
 - Vite: port **5177**
 - API: port **8013**
-- Local model bridge: port **8014**. Chat goes to Anthropic (`claude-sonnet-4-5`, override with `ANTHROPIC_MODEL`). Embeddings go to Gemini (`gemini-embedding-001`) at `https://generativelanguage.googleapis.com/v1beta/openai/embeddings`. The library does not send `dimensions` and does send NVIDIA-only fields, so the bridge asks for 2048 (the store column; Gemini accepts 128–3072) and drops those fields. `gemini-embedding-001` leaves a truncated vector unnormalized, so the bridge normalizes it. Gemini also omits `index` when it is 0; the bridge fills that in, because Auto Ontology rejects the gap. Rerank stays on this machine.
+- Local model bridge: port **8014**. Chat goes to Anthropic (`claude-sonnet-4-5`, override with `ANTHROPIC_MODEL`) unless `CHAT_PROVIDER=gemini`. Embeddings go to Gemini (`gemini-embedding-001`) at `https://generativelanguage.googleapis.com/v1beta/openai/embeddings` either way. The library does not send `dimensions` and does send NVIDIA-only fields, so the bridge asks for 2048 (the store column; Gemini accepts 128–3072) and drops those fields. `gemini-embedding-001` leaves a truncated vector unnormalized, so the bridge normalizes it. Gemini also omits `index` when it is 0; the bridge fills that in, because Auto Ontology rejects the gap. Rerank stays on this machine.
+
+### Gemini chat and compare
+
+`CHAT_PROVIDER` is `anthropic` or `gemini`. Unset means Anthropic, so a current `.env` keeps calling Claude. `gemini` sends chat to `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` with the existing `GEMINI_API_KEY`. `GEMINI_CHAT_MODEL` defaults to `gemini-3.1-pro-preview`, the current Pro-tier model (`gemini-3-pro-preview` was shut down on 9 Mar 2026). Set `GEMINI_CHAT_MODEL=gemini-3.8-flash` for the cheaper stable Flash-tier model. Embeddings stay on `gemini-embedding-001`. Switching the chat model does not change the vector column, so the ontology store does not need a reset.
+
+**Build ontology** uses whichever chat provider is selected. **Compare Claude and Gemini** on the page runs one question through both providers at once, on the raw-schema lane and the Auto Ontology lane. Each cell shows the SQL, the rows or the error, the latency, and token counts when the API returns them. A failure on one provider stays on that side. There is no dollar-cost estimate. In sample mode the checkbox still lays the columns out, and both columns replay the recorded answer because no provider is called.
 
 `bun run dev` creates `sidecar/.venv` on first run and installs Auto Ontology 1.3.0 from Git.
 

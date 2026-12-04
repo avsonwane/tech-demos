@@ -38,9 +38,16 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from chat_provider import (
+    completion_target,
+    install_chat_hooks,
+    library_model_name,
+    note_usage,
+    provider_of_model,
+)
+
 BRIDGE_PORT = 8014
 EMBED_DIMENSIONS = 2048
-DEFAULT_CHAT_MODEL = "claude-sonnet-4-5"
 DEFAULT_EMBED_MODEL = "gemini-embedding-001"
 
 _lock = threading.Lock()
@@ -65,7 +72,10 @@ def mock_models() -> bool:
 
 
 def chat_model() -> str:
-    return os.environ.get("ANTHROPIC_MODEL", DEFAULT_CHAT_MODEL).strip() or DEFAULT_CHAT_MODEL
+    """Anthropic model id. Gemini chat uses :func:`chat_provider.gemini_chat_model`."""
+    from chat_provider import anthropic_model
+
+    return anthropic_model()
 
 
 def embed_model() -> str:
@@ -259,10 +269,14 @@ def chat_completion(payload: dict[str, Any]) -> dict[str, Any]:
             content = "No stored sample was required for this step."
         message = {"role": "assistant", "content": content}
         finish = "stop"
+    model = str(payload.get("model") or "")
+    outgoing = 22 if provider_of_model(model) == "gemini" else 7
     return {
         "id": "chatcmpl-lens",
         "object": "chat.completion",
+        "model": model,
         "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+        "usage": {"prompt_tokens": 11, "completion_tokens": outgoing, "total_tokens": 11 + outgoing},
     }
 
 
@@ -303,7 +317,12 @@ def rerank_body(payload: dict[str, Any]) -> dict[str, Any]:
 
 def messages_body(payload: dict[str, Any]) -> dict[str, Any]:
     text = json.dumps({"sql": _shop_sql(), "steps": ["Mocked raw-schema SQL for the synthetic shop."]})
-    return {"content": [{"type": "text", "text": text}], "model": chat_model(), "role": "assistant"}
+    return {
+        "content": [{"type": "text", "text": text}],
+        "model": chat_model(),
+        "role": "assistant",
+        "usage": {"input_tokens": 5, "output_tokens": 7},
+    }
 
 
 def _forward(url: str, payload: dict[str, Any], headers: dict[str, str]) -> tuple[int, bytes]:
@@ -437,23 +456,33 @@ class _Handler(BaseHTTPRequestHandler):
         if path.endswith("/chat/completions"):
             STATS.chat += 1
             if mock_models():
-                return 200, json.dumps(chat_completion(payload)).encode()
-            model = str(payload.get("model") or "")
-            if model.startswith("openai/"):
-                payload["model"] = model.removeprefix("openai/")
-            key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-            return _forward(
-                "https://api.anthropic.com/v1/chat/completions",
+                body = chat_completion(payload)
+                note_usage(str(payload.get("model") or ""), body)
+                return 200, json.dumps(body).encode()
+            url, bare = completion_target(str(payload.get("model") or ""))
+            payload = {**payload, "model": bare}
+            key_name = "GEMINI_API_KEY" if provider_of_model(bare) == "gemini" else "ANTHROPIC_API_KEY"
+            key = os.environ.get(key_name, "").strip()
+            status, raw = _forward(
+                url,
                 payload,
                 {"content-type": "application/json", "authorization": f"Bearer {key}"},
             )
+            if status == 200:
+                try:
+                    note_usage(bare, json.loads(raw.decode()))
+                except (UnicodeDecodeError, json.JSONDecodeError, TypeError):
+                    pass
+            return status, raw
         if path.endswith("/rerank") or path.endswith("/reranking") or path.endswith("/ranking"):
             STATS.rerank += 1
             return 200, json.dumps(rerank_body(payload)).encode()
         if path.endswith("/messages"):
             STATS.messages += 1
             if mock_models():
-                return 200, json.dumps(messages_body(payload)).encode()
+                body = messages_body(payload)
+                note_usage(str(body.get("model") or ""), body)
+                return 200, json.dumps(body).encode()
             key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
             return _forward(
                 "https://api.anthropic.com/v1/messages",
@@ -495,11 +524,20 @@ def configure_library() -> str:
     mock = mock_models()
     anthropic = bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
     gemini = bool(os.environ.get("GEMINI_API_KEY", "").strip())
-    if not mock and not (anthropic and gemini):
+    from chat_provider import chat_provider
+
+    chat_ready = gemini if chat_provider() == "gemini" else anthropic
+    if not mock and not (gemini and chat_ready):
         return "off"
     base = ensure_bridge()
-    model = f"openai/{chat_model()}"
-    chat_key = "local-mock" if mock else os.environ["ANTHROPIC_API_KEY"].strip()
+    install_chat_hooks()
+    model = library_model_name()
+    if mock:
+        chat_key = "local-mock"
+    elif anthropic:
+        chat_key = os.environ["ANTHROPIC_API_KEY"].strip()
+    else:
+        chat_key = os.environ["GEMINI_API_KEY"].strip()
     embed_key = "local-mock" if mock else os.environ["GEMINI_API_KEY"].strip()
     for prefix in ("REASONING", "NON_REASONING", "DEFAULT_MODELS"):
         os.environ[f"{prefix}_API_KEY"] = chat_key

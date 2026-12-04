@@ -17,7 +17,7 @@ import {
   startBuild,
 } from "./api"
 import { formatCell, verdictWord } from "./format"
-import type { AskResponse, Health, Lane, OntologyView, Preset, SchemaView } from "./types"
+import type { AskResponse, Health, Lane, OntologyView, Preset, ProviderAnswer, SchemaView } from "./types"
 
 export function LensApp() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -31,6 +31,7 @@ export function LensApp() {
   const [error, setError] = useState<string | null>(null)
   const [showDdl, setShowDdl] = useState(false)
   const [omitSamples, setOmitSamples] = useState(false)
+  const [compare, setCompare] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -112,7 +113,7 @@ export function LensApp() {
     setBusy(true)
     setError(null)
     try {
-      setAnswer(await askPreset(id))
+      setAnswer(await askPreset(id, compare))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The question failed.")
     } finally {
@@ -127,7 +128,7 @@ export function LensApp() {
     setBusy(true)
     setError(null)
     try {
-      setAnswer(await askQuestion(question))
+      setAnswer(await askQuestion(question, compare))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The question failed.")
     } finally {
@@ -280,8 +281,30 @@ export function LensApp() {
             aria-label="Question"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">{health?.calendar_note}</p>
-            <Button type="button" size="sm" disabled={busy || !draft.trim()} onClick={runDraft}>
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-muted-foreground">{health?.calendar_note}</p>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  data-testid="compare-providers"
+                  checked={compare}
+                  onChange={(event) => setCompare(event.target.checked)}
+                />
+                <span>
+                  Compare Claude and Gemini. The question runs on both, for the raw schema and for Auto
+                  Ontology.
+                  {health?.chat_provider ? (
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      Single-provider chat is {health.chat_provider === "gemini" ? "Gemini" : "Claude"}
+                      {health.chat_model ? ` (${health.chat_model})` : ""}. Embeddings stay on
+                      gemini-embedding-001.
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            </div>
+            <Button type="button" size="sm" data-testid="ask" disabled={busy || !draft.trim()} onClick={runDraft}>
               {busy ? "Running" : "Ask"}
             </Button>
           </div>
@@ -303,24 +326,82 @@ export function LensApp() {
           ) : null}
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-2" data-testid="comparison">
-          <LaneCard
-            title="Raw schema"
-            lane={answer?.raw ?? null}
-            testId="lane-raw"
-            empty={health?.mode === "live" ? "Ask a question to run both lanes." : "Loading the recorded comparison."}
-          />
-          <LaneCard
-            title="Auto Ontology"
-            lane={answer?.ontology ?? null}
-            testId="lane-ontology"
-            empty={health?.mode === "live" ? "Ask a question to run both lanes." : "Loading the recorded comparison."}
-          />
-        </section>
+        {answer?.compare && answer.providers ? (
+          <section className="grid gap-4 lg:grid-cols-2" data-testid="provider-compare">
+            <ProviderColumn
+              title="Claude"
+              block={answer.providers.anthropic}
+              testId="provider-anthropic"
+              sample={health?.mode === "sample"}
+            />
+            <ProviderColumn
+              title="Gemini"
+              block={answer.providers.gemini}
+              testId="provider-gemini"
+              sample={health?.mode === "sample"}
+            />
+          </section>
+        ) : (
+          <section className="grid gap-4 lg:grid-cols-2" data-testid="comparison">
+            <LaneCard
+              title="Raw schema"
+              lane={answer?.raw ?? null}
+              testId="lane-raw"
+              empty={health?.mode === "live" ? "Ask a question to run both lanes." : "Loading the recorded comparison."}
+            />
+            <LaneCard
+              title="Auto Ontology"
+              lane={answer?.ontology ?? null}
+              testId="lane-ontology"
+              empty={health?.mode === "live" ? "Ask a question to run both lanes." : "Loading the recorded comparison."}
+            />
+          </section>
+        )}
 
         {ontology ? <OntologyPanel view={ontology} /> : null}
       </main>
     </div>
+  )
+}
+
+function ProviderColumn({
+  title,
+  block,
+  testId,
+  sample,
+}: {
+  title: string
+  block: ProviderAnswer | undefined
+  testId: string
+  sample: boolean
+}) {
+  return (
+    <div className="flex flex-col gap-3" data-testid={testId}>
+      <div>
+        <h2 className="font-heading text-2xl">{title}</h2>
+        <p className="text-xs text-muted-foreground">{block?.model ?? "—"}</p>
+        {sample ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Sample mode replays the recorded answer here. This column does not call the provider.
+          </p>
+        ) : null}
+      </div>
+      <LaneCard title="Raw schema" lane={block?.raw ?? null} testId={`${testId}-raw`} empty="No result." />
+      <LaneCard title="Auto Ontology" lane={block?.ontology ?? null} testId={`${testId}-ontology`} empty="No result." />
+    </div>
+  )
+}
+
+function LaneMeta({ lane }: { lane: Lane }) {
+  const tokens =
+    lane.input_tokens != null || lane.output_tokens != null
+      ? `${lane.input_tokens ?? "—"} in / ${lane.output_tokens ?? "—"} out`
+      : "Tokens not reported"
+  const latency = lane.latency_ms != null ? `${lane.latency_ms} ms` : "Latency unavailable"
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="lane-meta">
+      {latency} · {tokens}
+    </p>
   )
 }
 
@@ -347,6 +428,7 @@ function LaneCard({
         {lane ? (
           <>
             <p className="text-xs text-muted-foreground">{lane.note}</p>
+            <LaneMeta lane={lane} />
             {lane.error ? <p className="text-sm text-destructive">{lane.error}</p> : <ResultTable lane={lane} />}
             <div>
               <p className="text-[0.625rem] font-semibold tracking-widest text-muted-foreground uppercase">SQL</p>

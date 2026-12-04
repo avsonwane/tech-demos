@@ -7,6 +7,9 @@ talks to the configured Postgres source through Auto Ontology.
 from __future__ import annotations
 
 import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +21,7 @@ from build_job import mark_reset
 from build_job import start as start_build
 from build_job import status as build_status
 from build_job import redact as redact_text
+from chat_provider import chat_provider, gemini_chat_model, model_for, provider_tokens
 from envfile import load_env_file
 from gold import CALENDAR_NOTE, PRESETS, PRESET_BY_ID
 from jsonsafe import to_jsonable
@@ -70,14 +74,19 @@ def models_label() -> str:
         return "none"
     if mock_models():
         return "mock"
-    if anthropic_configured() and gemini_configured():
+    chat_ready = gemini_configured() if chat_provider() == "gemini" else anthropic_configured()
+    if chat_ready and gemini_configured():
         return "live"
     return "missing-keys"
+
+
+_ontology_lock = threading.Lock()
 
 
 class AskBody(BaseModel):
     preset_id: str | None = None
     question: str | None = None
+    compare: bool = False
 
 
 class BuildBody(BaseModel):
@@ -129,11 +138,15 @@ def health() -> dict[str, Any]:
             "Model and embedding calls stay on the local mock; nothing is sent to Anthropic or Google."
         )
     elif models_label() == "missing-keys":
-        detail = "Set ANTHROPIC_API_KEY and GEMINI_API_KEY in .env. The keys are not printed."
-    else:
         detail = (
-            "Live mode. Claude answers from the raw schema. "
-            "Auto Ontology compiles and answers with Gemini embeddings. "
+            "Set GEMINI_API_KEY in .env. Chat also needs ANTHROPIC_API_KEY unless CHAT_PROVIDER=gemini. "
+            "The keys are not printed."
+        )
+    else:
+        who = "Gemini" if chat_provider() == "gemini" else "Claude"
+        detail = (
+            f"Live mode. {who} ({model_for(chat_provider())}) writes SQL. "
+            "Embeddings stay on gemini-embedding-001. "
             + PRIVACY_LIVE
         )
     if _migration_error and not sample:
@@ -153,6 +166,9 @@ def health() -> dict[str, Any]:
         "omit_sample_values": omit_sample_values(),
         "privacy": None if sample else (PRIVACY_MOCK if models_label() == "mock" else PRIVACY_LIVE),
         "build": build_status(),
+        "chat_provider": chat_provider(),
+        "chat_model": model_for(chat_provider()),
+        "gemini_chat_model": gemini_chat_model(),
     }
 
 
@@ -229,6 +245,98 @@ def _isolated_lane(run: Any) -> dict[str, Any]:
     return encoded
 
 
+def _stamp_lane(
+    lane: dict[str, Any],
+    provider: str,
+    model: str,
+    latency_ms: int,
+    before: tuple[int, int],
+    after: tuple[int, int],
+) -> dict[str, Any]:
+    lane["provider"] = lane.get("provider") or provider
+    lane["model"] = lane.get("model") or model
+    lane["latency_ms"] = latency_ms
+    if lane.get("input_tokens") is None and lane.get("output_tokens") is None:
+        gained_in = after[0] - before[0]
+        gained_out = after[1] - before[1]
+        if gained_in or gained_out:
+            lane["input_tokens"] = gained_in
+            lane["output_tokens"] = gained_out
+    return lane
+
+
+def _empty_lane(message: str) -> dict[str, Any]:
+    return _failed(message, False)
+
+
+def _run_provider(
+    provider: str,
+    question: str,
+    *,
+    ddl: str,
+    url: str,
+    dialect: str,
+    preset_id: str | None,
+    grade_it: bool,
+) -> dict[str, Any]:
+    """Raw lane and ontology lane for one chat provider. One failure stays on its lane."""
+    model = model_for(provider)
+
+    def raw_lane() -> dict[str, Any]:
+        return live_raw(
+            question,
+            ddl,
+            url=url,
+            dialect=dialect,
+            preset_id=preset_id,
+            grade_it=grade_it,
+            provider=provider,
+        )
+
+    def ontology_lane() -> dict[str, Any]:
+        with _ontology_lock:
+            return live_ontology(
+                question,
+                url=url,
+                dialect=dialect,
+                preset_id=preset_id,
+                grade_it=grade_it,
+                provider=provider,
+            )
+
+    try:
+        started = time.perf_counter()
+        before = provider_tokens(provider)
+        raw = _isolated_lane(raw_lane)
+        mid = provider_tokens(provider)
+        _stamp_lane(raw, provider, model, int((time.perf_counter() - started) * 1000), before, mid)
+        started = time.perf_counter()
+        grounded = _isolated_lane(ontology_lane)
+        end = provider_tokens(provider)
+        _stamp_lane(grounded, provider, model, int((time.perf_counter() - started) * 1000), mid, end)
+    except Exception as exc:
+        raw = _empty_lane(f"{type(exc).__name__}: {exc}")
+        grounded = _empty_lane(f"{type(exc).__name__}: {exc}")
+        _stamp_lane(raw, provider, model, 0, (0, 0), (0, 0))
+        _stamp_lane(grounded, provider, model, 0, (0, 0), (0, 0))
+    return {"provider": provider, "model": model, "raw": raw, "ontology": grounded}
+
+
+def _sample_block(provider: str, raw: dict[str, Any], grounded: dict[str, Any], latency_ms: int) -> dict[str, Any]:
+    model = model_for(provider)
+
+    def copy(lane: dict[str, Any]) -> dict[str, Any]:
+        copied = dict(lane)
+        copied["provider"] = provider
+        copied["model"] = model
+        copied["latency_ms"] = latency_ms
+        copied["input_tokens"] = None
+        copied["output_tokens"] = None
+        return copied
+
+    return {"provider": provider, "model": model, "raw": copy(raw), "ontology": copy(grounded)}
+
+
 @app.post("/api/ask")
 def ask(body: AskBody) -> JSONResponse:
     preset = PRESET_BY_ID.get(body.preset_id or "")
@@ -236,8 +344,10 @@ def ask(body: AskBody) -> JSONResponse:
     if not question:
         return JSONResponse({"error": "Choose a preset or type a question."}, status_code=400)
     preset_id = preset["id"] if preset else None
+    compare = bool(body.compare)
     if sample_mode():
         path = sqlite_path()
+        started = time.perf_counter()
         if preset_id is None:
             note = "Sample mode has recorded answers for the three presets. Set ANTHROPIC_API_KEY for a live question."
             raw = _isolated_lane(lambda: ungraded_lane(note))
@@ -245,7 +355,18 @@ def ask(body: AskBody) -> JSONResponse:
         else:
             raw = _isolated_lane(lambda: sample_lane(path, preset_id, "raw"))
             grounded = _isolated_lane(lambda: sample_lane(path, preset_id, "ontology"))
+        latency_ms = int((time.perf_counter() - started) * 1000)
         mode = "sample"
+        selected = chat_provider()
+        if compare:
+            providers = {
+                "anthropic": _sample_block("anthropic", raw, grounded, latency_ms),
+                "gemini": _sample_block("gemini", raw, grounded, latency_ms),
+            }
+            shown = providers["anthropic"]
+        else:
+            providers = None
+            shown = _sample_block(selected, raw, grounded, latency_ms)
     else:
         view = schema_view()
         grade_it = view["engine"] == "sqlite" and preset_id is not None
@@ -255,38 +376,40 @@ def ask(body: AskBody) -> JSONResponse:
         else:
             url = sqlite_url(sqlite_path())
             dialect = "sqlite"
+        selected = chat_provider()
+        wanted = ("anthropic", "gemini") if compare else (selected,)
 
-        def raw_lane() -> dict[str, Any]:
-            return live_raw(
+        def run(provider: str) -> dict[str, Any]:
+            return _run_provider(
+                provider,
                 question,
-                view["ddl"],
+                ddl=view["ddl"],
                 url=url,
                 dialect=dialect,
                 preset_id=preset_id,
                 grade_it=grade_it,
             )
 
-        def ontology_lane() -> dict[str, Any]:
-            return live_ontology(
-                question,
-                url=url,
-                dialect=dialect,
-                preset_id=preset_id,
-                grade_it=grade_it,
-            )
-
-        raw = _isolated_lane(raw_lane)
-        grounded = _isolated_lane(ontology_lane)
+        if compare:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                finished = list(pool.map(run, wanted))
+            providers = {block["provider"]: block for block in finished}
+            shown = providers["anthropic"]
+        else:
+            providers = None
+            shown = run(selected)
         mode = "live"
-    return JSONResponse(
-        to_jsonable(
-            {
-                "mode": mode,
-                "preset_id": preset_id,
-                "question": question,
-                "calendar_note": CALENDAR_NOTE,
-                "raw": raw,
-                "ontology": grounded,
-            }
-        )
-    )
+    payload: dict[str, Any] = {
+        "mode": mode,
+        "preset_id": preset_id,
+        "question": question,
+        "calendar_note": CALENDAR_NOTE,
+        "compare": compare,
+        "provider": shown["provider"],
+        "model": shown["model"],
+        "raw": shown["raw"],
+        "ontology": shown["ontology"],
+    }
+    if providers is not None:
+        payload["providers"] = providers
+    return JSONResponse(to_jsonable(payload))

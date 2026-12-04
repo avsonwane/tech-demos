@@ -9,6 +9,18 @@ export type Lane = {
   correct: boolean | null
   marker: Marker
   note: string
+  provider?: string
+  model?: string
+  latency_ms?: number | null
+  input_tokens?: number | null
+  output_tokens?: number | null
+}
+
+export type ProviderAnswer = {
+  provider: string
+  model: string
+  raw: Lane
+  ontology: Lane
 }
 
 export type AskResponse = {
@@ -18,6 +30,13 @@ export type AskResponse = {
   calendar_note: string
   raw: Lane
   ontology: Lane
+  compare?: boolean
+  provider?: string
+  model?: string
+  providers?: {
+    anthropic?: ProviderAnswer
+    gemini?: ProviderAnswer
+  }
 }
 
 export type SkippedTable = {
@@ -47,6 +66,9 @@ export type Health = {
   omit_sample_values?: boolean
   privacy?: string | null
   build?: BuildStatus
+  chat_provider?: string
+  chat_model?: string
+  gemini_chat_model?: string
 }
 
 export type Preset = {

@@ -24,19 +24,19 @@ export function fetchOntology(): Promise<OntologyView> {
   return fetch("/api/ontology").then((response) => readJson<OntologyView>(response))
 }
 
-export function askPreset(presetId: string): Promise<AskResponse> {
+export function askPreset(presetId: string, compare = false): Promise<AskResponse> {
   return fetch("/api/ask", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ preset_id: presetId }),
+    body: JSON.stringify({ preset_id: presetId, compare }),
   }).then((response) => readJson<AskResponse>(response))
 }
 
-export function askQuestion(question: string): Promise<AskResponse> {
+export function askQuestion(question: string, compare = false): Promise<AskResponse> {
   return fetch("/api/ask", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, compare }),
   }).then((response) => readJson<AskResponse>(response))
 }
 

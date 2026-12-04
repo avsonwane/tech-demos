@@ -107,6 +107,78 @@ def test_one_lane_can_fail_while_decimal_rows_still_render(monkeypatch):
     assert body["ontology"]["error"] is None
 
 
+def test_sample_ask_stays_on_anthropic(monkeypatch):
+    monkeypatch.delenv("CHAT_PROVIDER", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    body = client.post("/api/ask", json={"preset_id": "revenue-by-region"}).json()
+    assert body["compare"] is False
+    assert body["provider"] == "anthropic"
+    assert body["model"] == "claude-sonnet-4-5"
+    assert "providers" not in body
+    assert body["raw"]["marker"] == "incorrect"
+    assert body["ontology"]["marker"] == "correct"
+
+
+def test_compare_keeps_claude_when_gemini_errors(monkeypatch):
+    monkeypatch.setattr("app.sample_mode", lambda: False)
+    monkeypatch.setattr("app.schema_view", lambda: {"engine": "postgres", "ddl": "create table pay (amount numeric);"})
+    monkeypatch.setattr("app.read_only_source_url", lambda: "postgresql://postgres@127.0.0.1:5432/unused")
+    monkeypatch.setenv("CHAT_PROVIDER", "anthropic")
+
+    def raw(*_args, provider="anthropic", **_kwargs):
+        if provider == "gemini":
+            raise RuntimeError("gemini chat failed")
+        return {
+            "sql": "select 1",
+            "steps": ["claude"],
+            "columns": ["n"],
+            "rows": [[1]],
+            "error": None,
+            "correct": None,
+            "marker": "ungraded",
+            "note": "claude raw",
+            "provider": "anthropic",
+            "model": "claude-sonnet-4-5",
+            "input_tokens": 9,
+            "output_tokens": 4,
+        }
+
+    def ontology(*_args, provider="anthropic", **_kwargs):
+        if provider == "gemini":
+            raise RuntimeError("gemini ontology failed")
+        return {
+            "sql": "select 2",
+            "steps": ["claude ontology"],
+            "columns": ["n"],
+            "rows": [[2]],
+            "error": None,
+            "correct": None,
+            "marker": "ungraded",
+            "note": "claude ontology",
+            "provider": "anthropic",
+            "model": "claude-sonnet-4-5",
+            "input_tokens": None,
+            "output_tokens": None,
+        }
+
+    monkeypatch.setattr("app.live_raw", raw)
+    monkeypatch.setattr("app.live_ontology", ontology)
+    response = client.post(
+        "/api/ask",
+        json={"question": "what's the salary for this month?", "compare": True},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["compare"] is True
+    assert body["provider"] == "anthropic"
+    assert body["providers"]["anthropic"]["raw"]["sql"] == "select 1"
+    assert body["providers"]["anthropic"]["raw"]["input_tokens"] == 9
+    assert body["providers"]["anthropic"]["ontology"]["rows"] == [[2]]
+    assert "gemini chat failed" in body["providers"]["gemini"]["raw"]["error"]
+    assert "gemini ontology failed" in body["providers"]["gemini"]["ontology"]["error"]
+    assert body["raw"]["sql"] == "select 1"
+
+
 def test_health_does_not_echo_a_key(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-DO-NOT-LEAK")
     monkeypatch.setenv("LENS_FORCE_SAMPLE", "1")
