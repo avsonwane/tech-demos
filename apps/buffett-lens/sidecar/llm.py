@@ -18,7 +18,11 @@ from redact import env_get, redact
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+# claude-sonnet-4-5 is the alias the owner already runs successfully.
+# Anthropic's current Sonnet id is claude-sonnet-5-5; ANTHROPIC_MODEL selects it.
+# Sonnet 5.5 rejects tool_choice type "tool" and type "any" with HTTP 400.
 DEFAULT_MODEL = "claude-sonnet-4-5"
+ANTHROPIC_VERSION = "2023-06-01"
 # Current top tier on https://ai.google.dev/gemini-api/docs/models (Gemini 4 Carbon).
 # Confirmed on that page as model code gemini-4-carbon. Thinking is on by default
 # and counts against maxOutputTokens, so the call sets thinkingLevel LOW.
@@ -87,11 +91,43 @@ RESPONSE_SCHEMA = {
     "required": ["steps", "known", "unknown", "next_question"],
 }
 
+def _strict_object(properties: dict, required: list[str]) -> dict:
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False,
+    }
+
+
+# Sonnet 5.5 strict tool use rejects a schema object that omits additionalProperties: false.
+ANTHROPIC_INPUT_SCHEMA = _strict_object(
+    {
+        "steps": {
+            "type": "array",
+            "items": _strict_object(
+                {
+                    "id": {"type": "string", "enum": list(STEP_IDS)},
+                    "assessment": {"type": "string"},
+                },
+                ["id", "assessment"],
+            ),
+        },
+        "known": {"type": "array", "items": {"type": "string"}},
+        "unknown": {"type": "array", "items": {"type": "string"}},
+        "next_question": {"type": "string"},
+    },
+    ["steps", "known", "unknown", "next_question"],
+)
+
 ANTHROPIC_TOOL = {
     "name": TOOL_NAME,
     "description": "Checklist paragraphs only. No verdict, no price target, and no buy or sell instruction.",
-    "input_schema": RESPONSE_SCHEMA,
+    "input_schema": ANTHROPIC_INPUT_SCHEMA,
+    "strict": True,
 }
+
+ANTHROPIC_TOOL_NOTE = "Call the buffett_checklist tool with that object. Do not answer in prose."
 
 
 class ChecklistError(Exception):
@@ -211,11 +247,13 @@ def _step_map(parsed: dict) -> dict[str, str]:
     return found
 
 
-def _system(record: dict) -> str:
-    currency = str(record.get("currency") or "").strip().upper()
-    if currency == "INR":
-        return SYSTEM + "\n\n" + INR_STYLE
-    return SYSTEM
+def _system(record: dict, provider: str) -> str:
+    text = SYSTEM
+    if str(record.get("currency") or "").strip().upper() == "INR":
+        text += "\n\n" + INR_STYLE
+    if provider == "anthropic":
+        text += "\n\n" + ANTHROPIC_TOOL_NOTE
+    return text
 
 
 def _user_text(review: dict, record: dict, repair: str | None) -> str:
@@ -326,7 +364,7 @@ def _extract(provider: str, data: dict) -> tuple[dict | None, str]:
 
 
 def _call(provider: str, model: str, key: str, review: dict, record: dict, post, repair: str | None) -> dict:
-    system = _system(record)
+    system = _system(record, provider)
     user = _user_text(review, record, repair)
     if provider == "gemini":
         url = GEMINI_URL.format(model=model)
@@ -345,7 +383,7 @@ def _call(provider: str, model: str, key: str, review: dict, record: dict, post,
         url = ANTHROPIC_URL
         headers = {
             "x-api-key": key,
-            "anthropic-version": "2023-06-01",
+            "anthropic-version": ANTHROPIC_VERSION,
             "content-type": "application/json",
         }
         payload = {
@@ -353,7 +391,7 @@ def _call(provider: str, model: str, key: str, review: dict, record: dict, post,
             "max_tokens": MAX_OUTPUT_TOKENS,
             "system": system,
             "tools": [ANTHROPIC_TOOL],
-            "tool_choice": {"type": "tool", "name": TOOL_NAME},
+            "tool_choice": {"type": "auto"},
             "messages": [{"role": "user", "content": user}],
         }
     data = post(url, headers, payload)

@@ -1,11 +1,13 @@
 import json
 
 from llm import (
+    DEFAULT_MODEL,
     MAX_OUTPUT_TOKENS,
     _first_missing,
     narrate,
     normalize_verdict,
 )
+from service import host_failure_text
 
 
 def _review():
@@ -180,8 +182,14 @@ def test_gemini_truncation_that_survives_the_retry_names_the_provider(capsys):
 def test_anthropic_tool_use_ignores_thinking_blocks():
     def post(url, headers, payload):
         assert payload["max_tokens"] == MAX_OUTPUT_TOKENS
-        assert payload["tool_choice"] == {"type": "tool", "name": "buffett_checklist"}
-        assert payload["tools"][0]["input_schema"]["required"] == ["steps", "known", "unknown", "next_question"]
+        assert payload["model"] == "claude-sonnet-4-5"
+        assert payload["tool_choice"] == {"type": "auto"}
+        assert payload["tools"][0]["strict"] is True
+        schema = payload["tools"][0]["input_schema"]
+        assert schema["additionalProperties"] is False
+        assert schema["properties"]["steps"]["items"]["additionalProperties"] is False
+        assert schema["required"] == ["steps", "known", "unknown", "next_question"]
+        assert headers["anthropic-version"] == "2023-06-01"
         assert "secret-key-1234" not in str(payload)
         return {
             "stop_reason": "tool_use",
@@ -243,6 +251,61 @@ def test_missing_step_is_named_when_nothing_usable_came_back(capsys):
     assert "secret-key-1234" not in capsys.readouterr().err
     filled = {step["id"]: "kept" for step in _review()["steps"][:4]}
     assert _first_missing(_review(), filled) == 5
+
+
+def test_env_model_is_sent_with_an_auto_tool_choice():
+    seen = {}
+
+    def post(url, headers, payload):
+        seen["model"] = payload["model"]
+        seen["choice"] = payload["tool_choice"]
+        seen["schema"] = json.dumps(payload["tools"][0]["input_schema"])
+        assert "oneOf" not in seen["schema"]
+        assert "anyOf" not in seen["schema"]
+        assert "allOf" not in seen["schema"]
+        assert "secret-key-1234" not in str(payload)
+        return {
+            "stop_reason": "tool_use",
+            "content": [{"type": "tool_use", "name": "buffett_checklist", "input": _good()}],
+        }
+
+    env = {"ANTHROPIC_API_KEY": "secret-key-1234", "ANTHROPIC_MODEL": "claude-sonnet-5-5"}
+    review = narrate(_review(), {"ticker": "AAPL", "years": []}, env, post)
+    assert seen["model"] == "claude-sonnet-5-5"
+    assert seen["choice"] == {"type": "auto"}
+    assert review["model"] == "claude-sonnet-5-5"
+    assert review["mode"] == "llm"
+    assert DEFAULT_MODEL == "claude-sonnet-4-5"
+
+
+def test_anthropic_error_type_and_message_reach_the_page(capsys):
+    body = json.dumps(
+        {
+            "type": "error",
+            "error": {
+                "type": "invalid_request_error",
+                "message": 'tool_choice: type "tool" is not supported for this model. secret-key-1234',
+            },
+        }
+    )
+    text = host_failure_text(400, body)
+    assert text.startswith("HTTP 400 invalid_request_error:")
+    assert 'type "tool" is not supported' in text
+    assert host_failure_text(400, "not json") == "HTTP 400"
+    assert host_failure_text(503, '{"error":{"message":"overloaded"}}') == "HTTP 503: overloaded"
+
+    def post(url, headers, payload):
+        raise RuntimeError(text)
+
+    env = {"ANTHROPIC_API_KEY": "secret-key-1234", "ANTHROPIC_MODEL": "claude-sonnet-5-5"}
+    review = narrate(_review(), {"ticker": "AAPL", "years": []}, env, post)
+    assert review["mode"] == "sample"
+    assert "invalid_request_error" in review["mode_note"]
+    assert "not supported" in review["mode_note"]
+    assert "secret-key-1234" not in review["mode_note"]
+    logged = capsys.readouterr().err
+    assert "invalid_request_error" in logged
+    assert "secret-key-1234" not in logged
 
 
 def test_a_key_inside_a_bad_reply_is_redacted_in_the_console(capsys):

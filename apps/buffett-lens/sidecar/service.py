@@ -37,13 +37,38 @@ def load_fixture(ticker: str) -> dict | None:
     return json.loads(path.read_text())
 
 
+def host_failure_text(status: int, body: str) -> str:
+    """Anthropic sends {error: {type, message}}. Keep both. Drop the rest of a huge body."""
+    error_type = ""
+    message = ""
+    try:
+        data = json.loads(body)
+    except json.JSONDecodeError:
+        data = None
+    if isinstance(data, dict):
+        error = data.get("error")
+        if isinstance(error, dict):
+            error_type = str(error.get("type") or error.get("status") or "").strip()
+            message = str(error.get("message") or "").strip()
+        elif isinstance(error, str):
+            message = error.strip()
+    message = " ".join(message.split())
+    if len(message) > 400:
+        message = message[:400] + "..."
+    if error_type and message:
+        return f"HTTP {status} {error_type}: {message}"
+    if message:
+        return f"HTTP {status}: {message}"
+    return f"HTTP {status}"
+
+
 def _post_json(url: str, headers: dict, payload: dict) -> dict:
     import httpx
 
     with httpx.Client(timeout=45) as client:
         response = client.post(url, headers=headers, json=payload)
     if response.status_code >= 400:
-        raise RuntimeError(f"HTTP {response.status_code}")
+        raise RuntimeError(host_failure_text(response.status_code, response.text))
     data = response.json()
     if not isinstance(data, dict):
         raise RuntimeError("model host returned an unexpected payload")
