@@ -28,6 +28,13 @@
       "url": "https://x.com/RitOnchain/status/2128140179294818775",
       "date": "2026-12-02",
       "context": "hft.md Warren Buffett pack, https://hft.md/warren-buffett. US filings from SEC EDGAR and Indian statements from Yahoo Finance."
+    },
+    {
+      "id": "2129467123198226615",
+      "title": "Socratic Tutor",
+      "url": "https://x.com/cyrilXBT/status/2129467123198226615",
+      "date": "2026-12-08",
+      "context": "Jane Street socratic-tutor skill, https://github.com/janestreet/agent_skills/tree/master/socratic-tutor. Vendored unchanged as the system prompt."
     }
   ]
 }
