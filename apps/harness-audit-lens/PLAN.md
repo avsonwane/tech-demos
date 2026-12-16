@@ -47,7 +47,7 @@ The blog https://claude.dev/blog/unhobbling-agent-harnesses/ and the bookmark ht
 
 ## Comparison budget
 
-Expected calls are computed before the run, from two tickets and the three booleans: 2 model turns per ticket, plus a reviewer turn per tool round, plus one relookup turn, plus one specialist turn. The support-desk preset estimates 10 then 4, 14 total, under the cap of 16. The button does not start a pair whose estimate is over 16. Each live request uses a low `max_tokens`. Audit calls are separate: the page says it will make 2 calls and send the full guides.
+The page shows the stop count before a live run. Two tickets. Each ticket may take a lookup, an action, and a reply (3). A per-tool reviewer adds 2, the post-refund relookup adds 1, and a mandatory specialist adds 1. The support-desk preset stops after 12 model calls, and the sample revision stops after 6, 18 total. The cap is 20. The button does not start a pair over the cap. Agent `max_tokens` is at most 220. A reviewer call uses 32, a specialist call 120. Audit calls are separate: the page says it will make 2 and send the full guides.
 
 ## Layout
 

@@ -28,6 +28,13 @@
       "url": "https://x.com/RitOnchain/status/2128140179294818775",
       "date": "2026-12-02",
       "context": "hft.md Warren Buffett pack, https://hft.md/warren-buffett. US filings from SEC EDGAR and Indian statements from Yahoo Finance."
+    },
+    {
+      "id": "2130377920824877172",
+      "title": "Harness audit lens",
+      "url": "https://x.com/ClaudeDevs/status/2130377920824877172",
+      "date": "2026-12-08",
+      "context": "Anthropic harness-audit and prompt-audit guides, https://claude.dev/blog/unhobbling-agent-harnesses/. Vendored from anthropics/skills at c82f95bc9d46711013adb11f692bcd915f559ce0."
     }
   ]
 }
